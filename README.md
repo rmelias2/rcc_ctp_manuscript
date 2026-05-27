@@ -1,10 +1,10 @@
 # Clear cell renal cell carcinoma consensus transcriptomic programs reveal converging trajectories towards aggressive disease
 
-> Roy Elias, Vivek Nimgaonkar, Bingrui E. Xie, Yuqi Zhang, Archana Balan,
+> Roy Elias\*, Vivek Nimgaonkar, Bingrui E. Xie, Yuqi Zhang, Archana Balan,
 > Kathleen Noller, Nirmish Singla, Yasser Ged, Ezra Baraban, Payal Kapur,
 > James Brugarolas, Genevieve L. Stein-O'Brien, Michael F. Ochs,
 > Elana J. Fertig\*, Atul Deshpande\*, Srinivasan Yegnasubramanian\*
-> _(\*co-corresponding)._ · `<Journal, Year>`
+> _(\*corresponding authors)._ · bioRxiv, 2026
 
 This repository contains the end-to-end pipeline that defines the RCC consensus
 transcriptomic programs (CTPs) and reproduces every figure and table in the
@@ -98,8 +98,13 @@ bundle, if applicable.>`
 
 ## Citation
 
-> `<Full citation once published.>`
+> Elias R, Nimgaonkar V, Xie BE, et al. Clear cell renal cell carcinoma
+> consensus transcriptomic programs reveal converging trajectories towards
+> aggressive disease. bioRxiv. 2026. `<DOI once available>`
 
-## Contact
+## Corresponding authors
 
-`<Name>` · `<email>` · `<lab / institution>`
+- **Roy Elias** — **relias2@jh.edu** (lead contact)
+- Atul Deshpande — adeshpande@jhu.edu
+- Srinivasan Yegnasubramanian — syegnasu@jhmi.edu
+- Elana J. Fertig — EJFertig@som.umaryland.edu
