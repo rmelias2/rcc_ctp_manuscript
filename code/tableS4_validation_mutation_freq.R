@@ -89,9 +89,6 @@ n_row <- long %>%
 
 out <- bind_rows(n_row, mutate(wide, Gene = as.character(Gene)))
 
-write_csv(out,  here(output.path, "tableS4_validation_mutation_freq.csv"))
-write_csv(long, here(output.path, "tableS4_validation_mutation_freq_long.csv"))
-
 ft <- flextable(out) %>%
   set_caption("Table S4. Driver mutation frequency in validation cohorts") %>%
   bold(part = "header") %>%

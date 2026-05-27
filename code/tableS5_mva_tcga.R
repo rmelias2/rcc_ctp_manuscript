@@ -10,7 +10,7 @@
 #'
 #' MVA Cox: OS ~ Stage + Nuclear Grade + Transcriptomic Stage in TCGA-KIRC.
 #' TS comes from rC3TP via 3.01_score_ctps_bulk. NA TS recoded to "Other".
-#' Port of code/10.7.0_TCGA_CTP_SURV.R (TES MVA block).
+#' Port of code/10.7.0_TCGA_CTP_SURV.R (TS MVA block).
 
 library(here)
 library(tidyverse)

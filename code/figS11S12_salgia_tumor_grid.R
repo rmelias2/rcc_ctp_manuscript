@@ -1,5 +1,5 @@
 #' ---
-#' title: Figure S10 — Per-tumor spatial CTP score grid + Histology/Region/TES/Trajectory grid (Salgia Visium)
+#' title: Figure S11/S12 — Per-tumor spatial CTP score grid + Histology/Region/TS/Trajectory grid (Salgia Visium)
 #' author: Roy Elias
 #' date: 2025-05-01
 #' output:
@@ -8,17 +8,14 @@
 #'      highlight: zenburn
 #' ---
 #'
-#' Panel S10A — `Tumor_CTP_Grid.pdf`: 8 tumor-section columns ×
+#' Figure S11 — `Tumor_CTP_Grid.pdf`: 8 tumor-section columns ×
 #' (H&E + Region + 5 R/MP-Prolif CTPs) rows. CTP rows show per-spot
 #' z-score, blue→yellow→red Spectral, range [-1, 5].
-#' Companion — `Final_Histology_Region_Traj_Grid.pdf` (used to derive
-#' Fig 5C in Illustrator): 4-row grid (H&E / Region / TS / Trajectory)
+#' Figure S12 — `Final_Histology_Region_Traj_Grid.pdf` (used to derive
+#' Fig 5C): 4-row grid (H&E / Region / TS / Trajectory)
 #' across the 8 cases.
 #'
-#' Direct port of code/12.1_salgia_visualize_CTPscore.R; minimal edits
-#' (paths only). The original used `Trajectory` (defined in legacy
-#' 12.0_salgia_CTPscore.R); we use `trajectory2` from the new
-#' 3.09_score_ctps_salgia.R, which encodes the same logic.
+
 
 library(Seurat)
 library(here)
@@ -29,8 +26,8 @@ library(grid)
 library(scales)
 library(RColorBrewer)
 
-here::i_am("code/figS10_salgia_tumor_grid.R")
-output.path <- here("output/figS10_salgia_tumor_grid")
+here::i_am("code/figS11S12_salgia_tumor_grid.R")
+output.path <- here("output/figS11S12_salgia_tumor_grid")
 if (!dir.exists(output.path)) dir.create(output.path, recursive = TRUE)
 
 
@@ -52,7 +49,7 @@ img_label <- function(img) {
 }
 
 
-# Tumor CTP grid (Panel S10A) ####
+# Tumor CTP grid (Panel S11A) ####
 make_row <- function(ctp, show_patient_titles = FALSE, legend_host_img = NULL) {
   lab_plot <- ggplot() +
     annotate("text", x = 0.5, y = 0.5, label = ctp, angle = 90,
@@ -184,7 +181,7 @@ traj_spacer <- ggplot() +
            angle = 90, size = 4.2, fontface = "bold") + theme_void()
 traj_row <- traj_spacer + traj_strip + plot_layout(widths = c(label_width, 1))
 
-# TES strip
+# TS strip
 tes_strip <- wrap_plots(lapply(actual_imgs, function(img) {
   SpatialDimPlot(seurat_obj, images = img, group.by = "TS",
                  cols = tes_cols, crop = TRUE,
@@ -193,7 +190,7 @@ tes_strip <- wrap_plots(lapply(actual_imgs, function(img) {
     theme(plot.margin = margin(2, 2, 2, 2), legend.position = "none")
 }), ncol = length(actual_imgs))
 tes_spacer <- ggplot() +
-  annotate("text", x = 0.5, y = 0.5, label = "TES",
+  annotate("text", x = 0.5, y = 0.5, label = "TS",
            angle = 90, size = 4.2, fontface = "bold") + theme_void()
 tes_row <- tes_spacer + tes_strip + plot_layout(widths = c(label_width, 1))
 
@@ -210,7 +207,7 @@ print(final_summary_plot); dev.off()
 
 
 # Panel — Trajectory % per case, sorted by PBRM1-like fraction ####
-# Direct port of code/12.1_salgia_visualize_CTPscore.R
+
 library(broom)
 
 traj_summary <- seurat_obj@meta.data %>%
@@ -293,12 +290,11 @@ tes_barplot <- ggplot(plot_data, aes(x = region, y = proportion, fill = TS)) +
         legend.position    = "bottom") +
   labs(y = "Percentage of Spots", fill = "Evolutionary Stage")
 
-ggsave(here(output.path, "TES_distribution_faceted_barplots.pdf"),
+ggsave(here(output.path, "TS_distribution_faceted_barplots.pdf"),
        plot = tes_barplot, width = 3, height = 3)
 
 
 # Panel — Pairwise OR scatter grid (R1, R2, R3, R4, MP-Prolif) ####
-# Direct port of code/12.2_salgia_CTP_space_relationships.R
 meta <- as.data.frame(seurat_obj@meta.data)
 ctps_of_interest <- c("R1", "R2", "R3", "R4", "MP-Prolif")
 

@@ -10,7 +10,7 @@
 #'
 #' MVA Cox: PFS ~ Treatment Arm + Transcriptomic Stage in JAVELIN-Renal-101.
 #' Sunitinib (S) is the reference arm; A/A = avelumab + axitinib.
-#' Port of code/10.7.2_JR101_surv.R (TES MVA block).
+
 
 library(here)
 library(tidyverse)

@@ -10,9 +10,8 @@
 #'
 #' Per-CTP hypergeometric ORA (`fgsea::fora`) against MSigDB v2025.1
 #' Hallmark, C1 (positional), and C5 GO:BP collections. Pathways are
-#' filtered to BH-adjusted p < 0.05; per CTP we retain the top-N most
-#' significant pathways (3 for Hallmark, 2 for C1 / GO:BP — matching
-#' the manuscript). The three resulting -log10(BH-adjusted p) heatmaps
+#' filtered to BH-adjusted p < 0.05; this code retains the top-3 most
+#' significant pathways. The three resulting -log10(BH-adjusted p) heatmaps
 #' are drawn side-by-side as Fig 2A (`Comb_ORA_Heatmap.pdf`).
 
 library(here)

@@ -10,8 +10,7 @@
 #'
 #' MVA Cox: OS ~ Stage + Nuclear Grade + BAP1/PBRM1 + Transcriptomic
 #' Stage in TCGA-KIRC. Restricted to samples with mutation annotation
-#' (BAP1 + PBRM1 calls available). Port of code/10.7.0_TCGA_CTP_SURV.R
-#' (BAP1_PBRM1 MVA block).
+#' (BAP1 + PBRM1 calls available). 
 
 library(here)
 library(tidyverse)

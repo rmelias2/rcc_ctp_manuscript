@@ -14,10 +14,7 @@
 #' (Intermediate, Late vs Early). HR + 95% CI per term, faceted by cohort.
 #' Panels B-D: cohort-level KM curves stratified by TS (Early /
 #' Intermediate / Late / Other), TCGA on OS, IM151 + JR101 on PFS.
-#'
-#' Ports of code/10.7.0_TCGA_CTP_SURV.R, 10.7.1_IM151_Outcomes.R,
-#' 10.7.2_JR101_surv.R, and 10.7.3_pooled_survival.R from the working repo.
-#' CTP utilization + TS / Trajectory come from rC3TP via 3.01_score_ctps_bulk.
+
 
 library(here)
 library(tidyverse)

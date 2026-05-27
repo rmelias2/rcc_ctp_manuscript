@@ -1,5 +1,5 @@
 #' ---
-#' title: Figure S8 — RCC vs Normal-kidney epithelial expression heatmap + R1 / B-RenEpi violins (Li 2022 scRNA)
+#' title: Figure S9 — RCC vs Normal-kidney epithelial expression heatmap + R1 / B-RenEpi violins (Li 2022 scRNA)
 #' author: Roy Elias
 #' date: 2025-05-01
 #' output:
@@ -32,8 +32,8 @@ library(patchwork)
 
 source(here("code/functions/heatmap_cluster.R"))
 
-here::i_am("code/figS8_R1_BRenEpi_RCCvsNormal.R")
-output.path <- here("output/figS8_R1_BRenEpi_RCCvsNormal")
+here::i_am("code/figS9_R1_BRenEpi_RCCvsNormal.R")
+output.path <- here("output/figS9_R1_BRenEpi_RCCvsNormal")
 if (!dir.exists(output.path)) dir.create(output.path, recursive = TRUE)
 
 

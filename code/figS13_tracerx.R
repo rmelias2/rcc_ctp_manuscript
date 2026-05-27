@@ -1,5 +1,5 @@
 #' ---
-#' title: Figure S11 — TRACERx Renal supplementary panels (HMs + TS associations)
+#' title: Figure S13 — TRACERx Renal supplementary panels
 #' author: Roy Elias
 #' date: 2025-05-01
 #' output:
@@ -11,12 +11,13 @@
 #' Panel A: Early-only patient CTP heatmap
 #' Panel B: Late-only patient CTP heatmap
 #' Panel C: EtoL (mixed Early + Late) patient CTP heatmap
-#' Panel D: TS vs N alterations violin (unpaired, multi-region samples)
-#' Panel E: TS vs WGII violin (unpaired, multi-region samples)
-#'
-#' Direct port of code/12.2_tracerX_lesion_evolution.R; minimal edits
-#' (paths only). Shares CTPmax / TS / Trajectory / CTP_stage logic with
-#' fig5_DG_tracerx.R.
+#' Panel D: Trajectory-concordance permutation test (10,000 shuffles of
+#'          per-sample Trajectory labels across multi-region patients).
+#' Panel E: TS vs N alterations violin (unpaired, multi-region samples)
+#' Panel F: TS vs WGII violin (unpaired, multi-region samples)
+#' Panel G: Patient-level TS distribution by published TRACERx EvoType,
+#'          per-patient TS = "latest" call across regions
+#'          (Late > Int > Early > Other).
 
 library(here)
 library(tidyverse)
@@ -25,8 +26,8 @@ library(ggpubr)
 library(ComplexHeatmap)
 library(circlize)
 
-here::i_am("code/figS11_tracerx.R")
-output.path <- here("output/figS11_tracerx")
+here::i_am("code/figS13_tracerx.R")
+output.path <- here("output/figS13_tracerx")
 if (!dir.exists(output.path)) dir.create(output.path, recursive = TRUE)
 
 
@@ -69,7 +70,7 @@ multi.regions <- meta %>%
                                TRUE                                ~ NA_character_))
 
 
-# Panel D — TS vs N alterations (unpaired) ####
+# Panels E + F — TS vs N alterations / WGII (unpaired) ####
 TS.col <- c("Early" = "darkgreen", "Intermediate" = "orange",
             "Int"   = "orange",     "Late"          = "red")
 pair_TS <- list(c("Early", "Intermediate"), c("Intermediate", "Late"))
@@ -94,7 +95,7 @@ build_ts_violin <- function(df, ycol, ylab, out_pdf) {
           axis.title.y = element_text(face = "bold"),
           panel.border = element_rect(color = "black", fill = NA, linewidth = 0.5))
   ggsave(plot = p, filename = here(output.path, out_pdf),
-         device = "pdf", width = 2, height = 2)
+         device = "pdf", width = 1.4, height = 2)
 }
 
 build_ts_violin(multi.regions, "all_alterations", "N alterations",
@@ -230,5 +231,138 @@ draw_HM <- function(et_label, out_pdf) {
 draw_HM("Early only", "Early_only_TRACERx_HM.pdf")
 draw_HM("Late only",  "Late_only_TRACERx_HM.pdf")
 draw_HM("EtoL",       "EtoL_TRACERx_HM.pdf")
+
+
+# Panel D — Trajectory-concordance permutation test ####
+multi_traj <- meta %>%
+  filter(!is.na(Trajectory)) %>%
+  group_by(ptID) %>%
+  filter(n() > 1) %>%
+  ungroup()
+
+obs_concordance <- multi_traj %>%
+  group_by(ptID) %>%
+  summarise(is_concordant = n_distinct(Trajectory) == 1) %>%
+  summarise(rate = mean(is_concordant)) %>%
+  pull(rate)
+
+set.seed(123)
+n_perms <- 10000
+null_dist <- replicate(n_perms, {
+  shuffled_traj <- sample(multi_traj$Trajectory)
+  multi_traj %>%
+    mutate(shuffled = shuffled_traj) %>%
+    group_by(ptID) %>%
+    summarise(is_concordant = n_distinct(shuffled) == 1) %>%
+    summarise(rate = mean(is_concordant)) %>%
+    pull(rate)
+})
+p_val <- sum(null_dist >= obs_concordance) / n_perms
+
+p_concordance <- ggplot(data.frame(concordance = null_dist),
+                        aes(x = concordance)) +
+  geom_histogram(aes(y = ..density..), bins = 50,
+                 fill = "gray90", color = "gray70", linewidth = 0.2) +
+  geom_density(color = "gray40", linewidth = 0.6) +
+  geom_vline(xintercept = obs_concordance, color = "firebrick",
+             linetype = "dashed", linewidth = 0.8) +
+  annotate("text", x = obs_concordance - 0.02, y = Inf,
+           label = paste0("Observed: ", round(obs_concordance, 2)),
+           color = "firebrick", angle = 90, hjust = 1.1, vjust = 0,
+           size = 2.5, fontface = "bold") +
+  annotate("label", x = mean(null_dist), y = Inf,
+           label = "p < 0.0001", vjust = 2, size = 3,
+           label.size = NA, fill = alpha("white", 0.5)) +
+  labs(title = "Intra-patient Trajectory Concordance",
+       x = "Concordance Rate", y = "Density") +
+  scale_x_continuous(limits = c(0, 1), breaks = seq(0, 1, 0.2)) +
+  theme_classic(base_size = 8) +
+  theme(plot.title    = element_text(hjust = 0.5, face = "bold", size = 8),
+        axis.text     = element_text(color = "black"),
+        panel.border  = element_rect(color = "black", fill = NA, linewidth = 0.5),
+        axis.line     = element_blank())
+
+ggsave(plot = p_concordance,
+       filename = here(output.path, "figS13D_Trajectory_Concordance_Permutation_Test.pdf"),
+       width = 2.2, height = 2.0)
+
+
+# Panel G — Patient-level TS by published TRACERx EvoType ####
+pt_to_mm <- 8 / .pt
+
+ts_cols <- c("Early"        = "darkgreen",
+               "Intermediate" = "orange",
+               "Late"         = "red",
+               "Other"        = "gray70")
+ts_priority <- c("Late", "Intermediate", "Early", "Other")
+
+evotype.levels <- c("Monodriver_VHL", "PBRM1_SETD2", "PBRM1_mTOR",
+                    "PBRM1_sCNA", "BAP1_driven", "Multiple_Truncal_Drivers",
+                    "VHL_wt", "non_driver_subtype", "undefined")
+
+latest_ts <- function(x) {
+  for (lvl in ts_priority) if (lvl %in% x) return(lvl)
+  NA_character_
+}
+
+tx.anno <- read_csv(
+  here("data/TracerXRenal/tx100_rna_2024/sample_mutation_annotation.csv"),
+  show_col_types = FALSE) %>%
+  dplyr::select(sampleID = sample, Patient, EvoType)
+
+calls.F <- read_rds(here("output/3.06_score_ctps_tracerx/tracerx_calls.rds")) %>%
+  inner_join(tx.anno, by = "sampleID") %>%
+  mutate(TS_disp = if_else(is.na(TS), "Other", TS),
+         TS_disp = factor(TS_disp,
+                          levels = c("Early", "Intermediate", "Late", "Other")))
+
+pt.F <- calls.F %>%
+  group_by(Patient, EvoType) %>%
+  summarise(TS_disp = latest_ts(TS_disp), .groups = "drop") %>%
+  mutate(EvoType = factor(EvoType, levels = evotype.levels),
+         TS_disp = factor(TS_disp,
+                          levels = c("Early", "Intermediate", "Late", "Other")))
+
+frac.F <- pt.F %>%
+  filter(!is.na(EvoType)) %>%
+  group_by(EvoType, TS_disp) %>%
+  summarise(n = dplyr::n(), .groups = "drop_last") %>%
+  mutate(frac = n / sum(n)) %>%
+  ungroup()
+
+total.F <- frac.F %>%
+  group_by(EvoType) %>%
+  summarise(total = sum(n), .groups = "drop")
+
+g_F <- ggplot(frac.F, aes(x = EvoType, y = frac, fill = TS_disp)) +
+  geom_col(color = "black", linewidth = 0.2, width = 0.75) +
+  geom_text(aes(label = ifelse(frac >= 0.05,
+                               paste0(round(frac * 100), "%"), "")),
+            position = position_stack(vjust = 0.5),
+            size = pt_to_mm, color = "white", fontface = "bold") +
+  geom_text(data = total.F, inherit.aes = FALSE,
+            aes(x = EvoType, y = 1, label = total),
+            vjust = -0.4, size = pt_to_mm) +
+  scale_fill_manual(values = ts_cols, name = "TS") +
+  scale_y_continuous(labels = scales::percent_format(accuracy = 1),
+                     expand = expansion(mult = c(0, 0.08))) +
+  labs(x = NULL, y = "Fraction of patients") +
+  theme_classic(base_size = 8) +
+  theme(axis.text.x      = element_text(size = 8, color = "black",
+                                         angle = 30, hjust = 1),
+        axis.text.y      = element_text(size = 8, color = "black"),
+        axis.title       = element_text(size = 8),
+        legend.title     = element_text(size = 8),
+        legend.text      = element_text(size = 8),
+        legend.key.size  = unit(3, "mm"),
+        panel.grid       = element_blank(),
+        plot.margin      = margin(2, 2, 2, 2),
+        text             = element_text(family = "sans", size = 8))
+
+ggsave(here(output.path, "figS13G_TS_by_EvoType_patient_level.pdf"),
+       g_F, width = 4.6, height = 2.6)
+write.csv(as.data.frame.matrix(with(pt.F, table(EvoType, TS_disp))),
+          here(output.path, "figS13G_TS_by_EvoType_patient_counts.csv"))
+
 
 sessionInfo()

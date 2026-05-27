@@ -9,19 +9,15 @@
 #' ---
 
 #### RAW DATA SOURCES ####
-# Pooled CheckMate 009 + 010 + 025 cohorts (advanced ccRCC; nivolumab vs
-# everolimus / nivolumab monotherapy).
-# - cm_bc_log2_uqn.csv         — ComBat-corrected, batch-uniformized
-#                                log2(upper-quartile-normalized TPM) gene ×
-#                                sample expression matrix.
-# - cm_clinicogenomic.csv      — per-sample clinical / demographic /
-#                                response annotations + RNA / WES IDs.
-# - cm_maf.csv                 — pooled MAF across all cohorts.
-# - cm_bc_log2_vst_ERV.csv     — log2 VST endogenous retroviral element
-#                                expression (companion file; not used in
-#                                the manuscript pipeline).
-# - 41591_2020_839_MOESM2_ESM.xlsx — Supplementary Table 2 from the source
-#                                publication.
+#' Pooled CheckMate 009 + 010 + 025 cohorts (advanced ccRCC; nivolumab vs everolimus / nivolumab monotherapy).
+#' FILES:
+#' (1) - cm_bc_log2_uqn.csv 
+#'        — ComBat-corrected, batch-uniformized log2(upper-quartile-normalized TPM) gene × sample expression matrix.
+#' (2) cm_clinicogenomic.csv    
+#'      — per-sample clinical / demographic / response annotations + RNA / WES IDs.
+#'  (3)    - cm_maf.csv                 
+#'        — pooled MAF across all cohorts.
+#'  
 # Source paper: Braun et al., "Interplay of somatic alterations and
 # immune infiltration modulates response to PD-1 blockade in advanced
 # clear cell renal cell carcinoma," Nat Med 26:909-918 (2020).

@@ -1,5 +1,5 @@
 #' ---
-#' title: Figure S9A — DC2 vs DC3 facet plot of R1-R4 + MP-Prolif z-scores
+#' title: Figure S10A — DC2 vs DC3 facet plot of R1-R4 + MP-Prolif z-scores
 #' author: Roy Elias
 #' date: 2025-05-01
 #' output:
@@ -9,17 +9,16 @@
 #' ---
 #'
 #' DC2 vs DC3 scatter from the same destiny DiffusionMap as Fig 4A,
-#' faceted by CTP, points colored by CTP z-score. (Fig S9B — Log2OR
+#' faceted by CTP, points colored by CTP z-score. (Fig S10B — Log2OR
 #' co-occurrence heatmap of R1-R4 + MP-Prolif — to be written separately.)
 #'
-#' Direct port of the DC2/DC3 panel in code/10.9_TRAJECTORY.R.
 
 library(here)
 library(tidyverse)
 library(scales)
 
-here::i_am("code/figS9A_dc2vsdc3.R")
-output.path <- here("output/figS9A_dc2vsdc3")
+here::i_am("code/figS10A_dc2vsdc3.R")
+output.path <- here("output/figS10A_dc2vsdc3")
 if (!dir.exists(output.path)) dir.create(output.path, recursive = TRUE)
 
 

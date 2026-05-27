@@ -42,8 +42,7 @@ samples  <- list.files(base_dir)
 
 
 # Per-sample loader + LogNormalize (for CTP scoring) + SCTransform
-# (for embedding / clustering). SCT is intentionally not used as the
-# scoring input because depth-corrected expression inflates
+# (for embedding / clustering). 
 # low-abundance markers across spots and collapses the permuted-null
 # distribution; keep both assays on the object so downstream scripts
 # can pick the right one. ####

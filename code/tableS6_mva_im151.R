@@ -10,7 +10,7 @@
 #'
 #' MVA Cox: PFS ~ Treatment Arm + IMDC Risk + Transcriptomic Stage in
 #' IM151. Sunitinib (S) is the reference arm; A/B = atezolizumab +
-#' bevacizumab. Port of code/10.7.1_IM151_Outcomes.R (TES MVA block).
+#' bevacizumab. 
 
 library(here)
 library(tidyverse)

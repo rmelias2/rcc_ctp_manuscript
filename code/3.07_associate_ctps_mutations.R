@@ -11,7 +11,7 @@
 #' For each cohort with both CTP z-scores and gene-level mutation calls,
 #' fit a logistic regression of `mutation_status ~ CTP_zscore` separately
 #' for every (CTP × gene) pair, BH-adjust p-values within cohort, and
-#' write a tidy CSV. Cohorts:
+#' save to CSV. Cohorts:
 #'   - IM151    (FMI panel, "mut" / "wt" + MITF_fus from TFE3/TFEB call)
 #'   - TCGA     (kirc_mut_mat — Alt / Wt / NA)
 #'   - JR101    (per-sample 0/1 mutation calls)
@@ -133,9 +133,6 @@ names(tx_status)[-1] <- paste0(names(tx_status)[-1], "_mut")
 tx_assoc <- run_assoc(tx_zsc, tx_status, "sampleID", "TRACERx")
 write_csv(tx_assoc, here(output.path, "tracerx_associations.csv"))
 
-# NB: BH correction is applied per-cohort within each CSV.
-# We deliberately do NOT pool main + validation cohorts before adjusting,
-# since the discovery (TCGA / IM151 / JR101) and validation (CheckMate /
-# TRACERx) sets address different statistical questions.
+
 
 sessionInfo()

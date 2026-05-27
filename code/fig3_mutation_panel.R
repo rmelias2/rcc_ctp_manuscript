@@ -8,7 +8,7 @@
 #'      highlight: zenburn
 #' ---
 #'
-#' Three panels in one script:
+#' Panels:
 #'   A. Dotplot of logistic-regression coefficients (CTP z-score → gene
 #'      mutation status) faceted by CTP, with point size by FDR bin and
 #'      color by coefficient. TCGA + IM151 + JR101.

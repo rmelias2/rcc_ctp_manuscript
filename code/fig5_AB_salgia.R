@@ -1,5 +1,5 @@
 #' ---
-#' title: Figure 5A/B — Salgia Visium TES distribution + R2/R4 spatial scatter
+#' title: Figure 5A/B — Salgia Visium TS distribution + R2/R4 spatial scatter
 #' author: Roy Elias
 #' date: 2025-05-01
 #' output:
@@ -15,9 +15,6 @@
 #' joint utilization (X On / Y On / Both On / Off), Fisher's exact test
 #' OR + p-value annotated.
 #'
-#' Direct port of code/12.1_salgia_visualize_CTPscore.R (panel A) and
-#' code/12.2_salgia_CTP_space_relationships.R (panel B); minimal edits
-#' (paths only).
 
 library(Seurat)
 library(here)
@@ -34,7 +31,7 @@ if (!dir.exists(output.path)) dir.create(output.path, recursive = TRUE)
 seurat_obj <- read_rds(here("output/3.09_score_ctps_salgia/salgia_visium_withCTP.rds"))
 
 
-# Panel A — Aggregated TES Sarc Early callout ####
+# Panel A — Aggregated TS Sarc Early callout ####
 agg_stats_data <- seurat_obj@meta.data %>%
   filter(region %in% c("CC", "Sarc"),
          TS %in% c("Early", "Intermediate", "Late"),
@@ -43,49 +40,54 @@ agg_stats_data <- seurat_obj@meta.data %>%
          region = factor(region, levels = c("CC", "Sarc")))
 
 global_chi <- chisq.test(table(agg_stats_data$region, agg_stats_data$TS))
-p_val_label <- if (global_chi$p.value < 0.001) {
-  "p < 0.001 (***)"
+p_val_label <- if (global_chi$p.value < 2.2e-16) {
+  "p < 2.2e-16"
 } else {
-  paste0("p = ", round(global_chi$p.value, 4))
+  paste0("p = ", format.pval(global_chi$p.value, digits = 2, eps = 1e-16))
 }
+
+pt_to_mm <- 8 / .pt
 
 plot_counts <- agg_stats_data %>%
   group_by(region, TS) %>%
   tally() %>%
   group_by(region) %>%
-  mutate(cum_n         = rev(cumsum(rev(n))),
-         label_y       = cum_n - (n / 2),
-         is_early_sarc = (region == "Sarc" & TS == "Early"),
-         label_x       = ifelse(is_early_sarc, as.numeric(region) + 0.45, as.numeric(region)),
-         arrow_start_x = ifelse(is_early_sarc, as.numeric(region) + 0.42, NA),
-         arrow_end_x   = ifelse(is_early_sarc, as.numeric(region) + 0.10, NA)) %>%
+  mutate(frac    = n / sum(n),
+         total   = sum(n)) %>%
   ungroup()
 
-tes_cols <- c("Early" = "darkgreen", "Intermediate" = "orange", "Late" = "red")
+totals <- plot_counts %>% distinct(region, total)
 
-g_A <- ggplot(plot_counts, aes(x = region, y = n, fill = TS)) +
-  geom_bar(stat = "identity", position = "stack", width = 0.6) +
-  geom_segment(aes(x = arrow_start_x, xend = arrow_end_x,
-                   y = label_y, yend = label_y),
-               arrow = arrow(length = unit(1.2, "mm"), type = "closed"),
-               color = "black", size = 0.4, na.rm = TRUE) +
-  geom_text(aes(x = label_x, y = label_y, label = comma(n),
-                color = is_early_sarc,
-                hjust = ifelse(is_early_sarc, 0, 0.5)),
-            size = 2.5, fontface = "bold", show.legend = FALSE) +
-  scale_color_manual(values = c("TRUE" = "black", "FALSE" = "white")) +
-  scale_fill_manual(values = tes_cols) +
-  scale_y_continuous(labels = comma, expand = expansion(mult = c(0, 0.15))) +
-  scale_x_discrete(expand = expansion(add = c(0.5, 0.8))) +
-  theme_minimal(base_size = 10) +
-  theme(panel.grid.major.x = element_blank(),
-        axis.title.x       = element_blank(),
-        legend.position    = "right",
-        plot.title         = element_text(face = "bold")) +
-  labs(subtitle = paste0("Chi-square: ", p_val_label),
-       y = "Total Number of Spots", fill = "TES")
+ts_cols <- c("Early" = "darkgreen", "Intermediate" = "orange", "Late" = "red")
 
-ggsave(here(output.path, "Aggregated_TES_Sarc_Early_Callout.pdf"),
+g_A <- ggplot(plot_counts, aes(x = region, y = frac, fill = TS)) +
+  geom_bar(stat = "identity", position = "stack", width = 0.45,
+           color = "black", linewidth = 0.2) +
+  geom_text(aes(label = ifelse(frac >= 0.05,
+                               paste0(round(frac * 100), "%"), "")),
+            position = position_stack(vjust = 0.5),
+            size = pt_to_mm, color = "white", fontface = "bold") +
+  geom_text(data = totals, inherit.aes = FALSE,
+            aes(x = region, y = 1, label = comma(total)),
+            vjust = -0.4, size = pt_to_mm) +
+  scale_fill_manual(values = ts_cols) +
+  scale_y_continuous(labels = scales::percent_format(accuracy = 1),
+                     expand = expansion(mult = c(0, 0.08))) +
+  labs(subtitle = p_val_label, x = NULL,
+       y = "Fraction of spots", fill = "TS") +
+  theme_classic(base_size = 8) +
+  theme(axis.text       = element_text(size = 8, color = "black"),
+        axis.title      = element_text(size = 8),
+        plot.subtitle   = element_text(size = 8, color = "black",
+                                       margin = margin(b = 2)),
+        legend.title    = element_text(size = 8),
+        legend.text     = element_text(size = 8),
+        legend.key.size = unit(3, "mm"),
+        panel.grid      = element_blank(),
+        plot.margin     = margin(2, 2, 2, 2),
+        text            = element_text(family = "sans", size = 8))
+
+ggsave(here(output.path, "Aggregated_TS_Sarc_Early_Callout.pdf"),
        plot = g_A, width = 3.2, height = 2)
 
 

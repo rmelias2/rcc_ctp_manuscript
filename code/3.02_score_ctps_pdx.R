@@ -8,11 +8,10 @@
 #'      highlight: zenburn
 #' ---
 #'
-#' Score PDX samples on the 17 CTPs using the manuscript-canonical
-#' `CTPscorev2` helper (NOT `rC3TP::ctp_score`), then z-normalize against
+#' Score PDX samples on the 17 CTPs and normalize against
 #' the bulk-cohort null parameters from `3.01_score_ctps_bulk` so PDX
 #' z-scores are interpretable on the same scale as the unified-bulk
-#' z-scores.
+#' z-scores. 
 #' Output:
 #'   - pdx_zscores.rds  CTP × sample z-score matrix
 
@@ -35,7 +34,7 @@ mat <- assays(se)[["log2tpm"]]
 null_params <- read.csv(here("output/3.01_score_ctps_bulk/CTP_null_params.csv"))
 
 
-# Raw CTP scores (manuscript-canonical CTPscorev2) ####
+# Raw CTP scores ####
 raw_scores <- CTPscorev2(CTP.marker.gene.list = ctp_weights, mat = mat)
 
 

@@ -19,7 +19,8 @@ library(here)
 library(tidyverse)
 library(destiny)
 
-set.seed(123)
+
+set.seed(7)
 
 here::i_am("code/3.08_compute_ctp_pseudotime.R")
 output.path <- here("output/3.08_compute_ctp_pseudotime")

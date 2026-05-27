@@ -1,5 +1,5 @@
 #' ---
-#' title: Figure S14 — Treatment-interaction forest + 4 ARM x CTP KM panels
+#' title: Figure S15 — Treatment-interaction forest + 4 ARM x CTP KM panels
 #' author: Roy Elias
 #' date: 2026-05-08
 #' output:
@@ -18,10 +18,6 @@
 #' Panel B: 4 KM panels (PFS) — IM151 stratified by R1+/R1- and MP-Prolif+/-,
 #' JR101 stratified by R1+/R1- and MP-Prolif+/-.
 #'
-#' Ports of the interaction blocks of code/10.7.1_IM151_Outcomes.R,
-#' 10.7.2_JR101_surv.R, and 10.7.3_pooled_survival.R from the working
-#' repo. CTP utilization comes from rC3TP via 3.01_score_ctps_bulk.
-
 library(here)
 library(tidyverse)
 library(survival)
@@ -30,8 +26,8 @@ library(ggsurvfit)
 library(scales)
 library(patchwork)
 
-here::i_am("code/figS14_treatment_interaction.R")
-output.path <- here("output/figS14_treatment_interaction")
+here::i_am("code/figS15_treatment_interaction.R")
+output.path <- here("output/figS15_treatment_interaction")
 if (!dir.exists(output.path)) dir.create(output.path, recursive = TRUE)
 
 source(here("code/functions/cox_per_ctp.R"))

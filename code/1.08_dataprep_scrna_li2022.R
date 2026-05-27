@@ -9,10 +9,16 @@
 #' ---
 #'
 #' Load the Li 2022 ccRCC + normal-kidney scRNA-seq atlas directly from
-#' h5ad using hdf5r (avoids zellkonverter / SeuratDisk version conflicts).
-#' Original UMAP embedding (`obsm/X_umap`) is preserved as the `umap`
-#' reduction; re-clustering and re-embedding are skipped. Counts are
-#' log-normalized for CTP scoring.
+#' h5ad using hdf5r.
+#' The published h5ad embedding (`obsm/X_umap`) is read first. The UMAP used
+#' in the manuscript figures is regenerated with the followin processing:
+#' preprocessing (SCTransform -> RunPCA -> FindNeighbors -> FindClusters ->
+#' RunUMAP, dims = 1:30).  Counts are log-normalized for CTP scoring.
+#'
+#' Note - frozen UMAP
+#' The manuscript coordinates are frozen in
+#' `data/curated/scrna_manuscript_umap/Li_umap.rds` and injected after the
+#' regeneration steps (for exact reproducibility)
 #'
 #' Source: Li et al., "Mapping single-cell transcriptomes in the
 #' intra-tumoral and associated territories of kidney cancer,"
@@ -131,8 +137,38 @@ md2 <- obj@meta.data %>%
 obj@meta.data <- md2
 
 
-# Normalize ####
+# Normalize (RNA LogNorm — input for CTP scoring) ####
 obj <- NormalizeData(obj, normalization.method = "LogNormalize", scale.factor = 10000)
+
+
+# Generate UMAP 
+obj <- SCTransform(obj, verbose = TRUE, conserve.memory = TRUE)
+obj <- RunPCA(obj, verbose = FALSE)
+obj <- FindNeighbors(obj, dims = 1:30)
+obj <- FindClusters(obj, resolution = 0.5)
+obj <- RunUMAP(obj, dims = 1:30, verbose = FALSE)
+DefaultAssay(obj) <- "RNA"
+
+
+# Frozen manuscript UMAP overwrite ####
+# Replace the regenerated embedding with the frozen manuscript coordinates.
+
+frozen_umap <- read_rds(here("data/curated/scrna_manuscript_umap/Li_umap.rds"))
+stopifnot(all(colnames(obj) %in% frozen_umap$cellID))
+fu <- frozen_umap[match(colnames(obj), frozen_umap$cellID), ]
+
+obj@meta.data$umap1 <- fu$umap1
+obj@meta.data$umap2 <- fu$umap2
+
+umap_mat <- as.matrix(fu[, c("umap1", "umap2")])
+rownames(umap_mat) <- colnames(obj)
+colnames(umap_mat) <- c("umap_1", "umap_2")
+obj[["umap"]] <- CreateDimReducObject(embeddings = umap_mat,
+                                      key = "umap_", assay = DefaultAssay(obj))
+
+
+# Trim to RNA assay + frozen UMAP (SCT/PCA were provenance only) ####
+obj <- DietSeurat(obj, assays = "RNA", dimreducs = "umap")
 
 
 # Save ####

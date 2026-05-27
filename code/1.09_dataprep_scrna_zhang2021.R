@@ -10,10 +10,16 @@
 #'
 #' Build a Seurat object from the Curated Cancer Cell Atlas Zhang2021
 #' kidney bundle (Cells.csv, Samples.csv, Genes.txt,
-#' Exp_data_UMIcounts.mtx). Original UMAP coords (umap1/umap2 in
-#' Cells.csv) are preserved as the `umap` reduction; re-clustering is
-#' intentionally skipped. Log-normalized counts are stored for CTP
-#' scoring.
+#' Exp_data_UMIcounts.mtx). Published UMAP coords (umap1/umap2 in
+#' Cells.csv) are read first. The UMAP used in the manuscript is
+#' regenerated with the following processing (SCTransform ->
+#' RunPCA -> FindNeighbors -> FindClusters -> RunUMAP, dims = 1:30) 
+#' Log-normalized counts are stored for CTP scoring.
+#'
+#' Note - frozen UMAP
+#' The manuscript coordinates are frozen in
+#' `data/curated/scrna_manuscript_umap/Zhang_umap.rds` and injected after the
+#' regeneration steps (for exact reproducibility)
 #'
 #' Source: Zhang et al., "Single-cell analyses of renal cell cancers
 #' reveal insights into tumor microenvironment, cell of origin, and
@@ -80,8 +86,37 @@ obj[["umap"]] <- CreateDimReducObject(embeddings = umap_mat[colnames(obj), ],
                                       key = "umap_", assay = DefaultAssay(obj))
 
 
-# Normalize ####
+# Normalize (RNA LogNorm — input for CTP scoring) ####
 obj <- NormalizeData(obj, normalization.method = "LogNormalize", scale.factor = 10000)
+
+
+# Generate UMAP
+obj <- SCTransform(obj, verbose = TRUE)
+obj <- RunPCA(obj, verbose = FALSE)
+obj <- FindNeighbors(obj, dims = 1:30)
+obj <- FindClusters(obj, resolution = 0.5)
+obj <- RunUMAP(obj, dims = 1:30, verbose = FALSE)
+DefaultAssay(obj) <- "RNA"
+
+
+# Frozen manuscript UMAP overwrite ####
+# Replace the regenerated embedding with the frozen manuscript coordinates.
+frozen_umap <- read_rds(here("data/curated/scrna_manuscript_umap/Zhang_umap.rds"))
+stopifnot(all(colnames(obj) %in% frozen_umap$cellID))
+fu <- frozen_umap[match(colnames(obj), frozen_umap$cellID), ]
+
+obj@meta.data$umap1 <- fu$umap1
+obj@meta.data$umap2 <- fu$umap2
+
+umap_mat <- as.matrix(fu[, c("umap1", "umap2")])
+rownames(umap_mat) <- colnames(obj)
+colnames(umap_mat) <- c("umap_1", "umap_2")
+obj[["umap"]] <- CreateDimReducObject(embeddings = umap_mat,
+                                      key = "umap_", assay = DefaultAssay(obj))
+
+
+# Trim to RNA assay + frozen UMAP (SCT/PCA were provenance only) ####
+obj <- DietSeurat(obj, assays = "RNA", dimreducs = "umap")
 
 
 # Save ####

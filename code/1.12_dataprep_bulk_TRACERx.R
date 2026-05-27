@@ -8,22 +8,18 @@
 #'      highlight: zenburn
 #' ---
 
-#### RAW DATA SOURCES ####
-# TRACERx Renal multi-region RNA-seq + per-sample mutation / sample
-# annotation tables for the joint genomic-transcriptomic analysis.
-# - tx100_rna_2024/samplecounts.RDS                — gene × sample raw
-#                                                    count matrix.
-# - tx100_rna_2024/sample_mutation_annotation.csv  — per-sample mutation
-#                                                    + clinical annotation.
-# - hg38_genelengths/hg38_gene_length.txt          — UCSC hg38 gene
-#                                                    lengths (used to
-#                                                    convert counts to
-#                                                    TPM via DGEobj.utils).
-# Source paper: Fernández-Sanromán et al., "Tracking Nongenetic
-# Evolution from Primary to Metastatic ccRCC: TRACERx Renal,"
-# Cancer Discov 15:OF1-OF23 (2025). PMID 39784160.
-#   https://pubmed.ncbi.nlm.nih.gov/39784160/
-#   doi: 10.1158/2159-8290.CD-24-0499
+#' #### RAW DATA SOURCES ####
+#' TRACERx Renal multi-region RNA-seq + per-sample mutation / sample 
+#' annotation tables for the joint genomic-transcriptomic analysis.
+#' (1) tx100_rna_2024/samplecounts.RDS: gene × sample raw count matrix.
+#' (2) tx100_rna_2024/sample_mutation_annotation.csv  — per-sample mutation + clinical annotation.
+#' (3) hg38_genelengths/hg38_gene_length.txt :UCSC hg38 gene lengths (used to convert counts to TPM via DGEobj.utils).
+#' 
+#' Source paper: Fernández-Sanromán et al., "Tracking Nongenetic
+#' Evolution from Primary to Metastatic ccRCC: TRACERx Renal,"
+#' Cancer Discov 15:OF1-OF23 (2025). PMID 39784160.
+#'  https://pubmed.ncbi.nlm.nih.gov/39784160/
+#'   doi: 10.1158/2159-8290.CD-24-0499
 ##########################
 
 library(SummarizedExperiment)
@@ -59,25 +55,20 @@ tpm     <- convertCounts(counts, unit = "tpm", geneLength = glv)
 log2tpm <- log2(tpm + 1)
 
 
-# Reconcile sample sets ####
-# The annotation file lists tumor regions only. Normal-tissue samples
-# (named G_/R_/T_K### _N1t1) appear only in the counts matrix. We
-# synthesize annotation rows for them with `type = "NORMAL"` and keep
-# them in the SE.
-#
-# NB: the original 00.9_dataprep_TracerX.R was `filter(file !=
-# "R_K207_R4_r1")` — for the synthesized normal rows `file` is NA, so
-# the predicate evaluates to NA and dplyr::filter silently dropped
-# them. We add `| is.na(file)` to explicitly preserve the normals;
-# this means the new SE has 242 samples (230 tumor + 12 normal) vs the
-# manuscript's 230 (tumor only).
+# Add normal-tissue samples ####
+# The annotation lists tumor regions only; the 12 normal-tissue samples
+# appear only in the counts matrix. Synthesize minimal rows (type =
+# "NORMAL") so they are retained in the SE — CTP scoring (3.06) builds its
+# permuted null across the full 242-sample set, and downstream figures
+# filter `type != "NORMAL"`.
 normal.samples <- colnames(log2tpm)[!colnames(log2tpm) %in% meta$sample]
 normal.meta <- data.frame(sampleID = normal.samples, type = "NORMAL")
 normal.meta$ptID <- sub(".*_(K\\d{3}).*", "\\1", normal.meta$sampleID)
 
-meta <- meta %>% dplyr::rename(ptID = Patient, sampleID = sample)
+meta <- meta %>%
+  dplyr::rename(ptID = Patient, sampleID = sample) %>%
+  filter(file != "R_K207_R4_r1")          # excluded tumor region (also dropped from counts above)
 meta <- bind_rows(meta, normal.meta)
-meta <- meta %>% filter(file != "R_K207_R4_r1" | is.na(file))
 
 counts  <- counts[, meta$sampleID]
 log2tpm <- log2tpm[, meta$sampleID]

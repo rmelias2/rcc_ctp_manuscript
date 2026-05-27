@@ -11,8 +11,8 @@
 #' Three scatter panels of CD8A vs TIGIT log2(TPM+1) on the unified
 #' top-genes RNA-seq matrix:
 #'   1. Original data
-#'   2. Gene-wise permutation (per-gene shuffle) — preserves marginals
-#'   3. Gene × Sample permutation (global shuffle) — destroys marginals
+#'   2. Gene-wise permutation (per-gene shuffle) 
+#'   3. Gene × Sample permutation (global shuffle) 
 
 library(SummarizedExperiment)
 library(here)

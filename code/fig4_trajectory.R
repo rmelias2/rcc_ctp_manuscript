@@ -1,5 +1,5 @@
 #' ---
-#' title: Figure 4 — CTP trajectory analysis (DC1/DC2 facets, pseudotime gene heatmap, grade & TME associations)
+#' title: Figure 4 — CTP trajectory analysis 
 #' author: Roy Elias
 #' date: 2025-05-01
 #' output:
@@ -15,11 +15,7 @@
 #'          with mutation-status, dataset, and pseudotime annotations.
 #' Panel C: Pseudotime vs Fuhrman tumor grade in TCGA-KIRC (boxplot).
 #' Panel D: TME score (Endo/Tcell/Myelo/Stroma) by max-CTP × trajectory.
-#' Panel E: BioRender (no code).
-#'
-#' Direct port of code/10.9_TRAJECTORY.R + code/10.9.1_pseudotime_heatmap.R
-#' + code/10.9.2_pseudotime_associations.R; minimal edits (path updates,
-#' cohort label updates, and consolidation into one figure script).
+
 
 library(SummarizedExperiment)
 library(here)
@@ -50,24 +46,56 @@ pseudotime <- read_csv(here("output/3.08_compute_ctp_pseudotime/pseudotime.csv")
 CTPscore   <- read_rds(here("output/3.01_score_ctps_bulk/CTP_zscores.rds"))
 
 
-# Panel A — DC1 vs DC2 facet plot ####
-ctps      <- c("R1", "R2", "R3", "R4", "MP_Prolif")
+# Panel A — DC1 vs DC2 by CTP ####
+ctps    <- c("R1", "R2", "R3", "R4", "MP_Prolif")
+ctp_lab <- c(R1 = "R1", R2 = "R2", R3 = "R3", R4 = "R4",
+             MP_Prolif = "MP-Prolif")
+
+panel_ctp <- function(df, ctp) {
+  ggplot(df %>% filter(CTP == ctp),
+         aes(x = DC1, y = DC2, color = score)) +
+    geom_point(size = 0.3) +
+    scale_color_viridis_c(limits = c(-4, 4), oob = squish) +
+    labs(title = ctp_lab[[ctp]], x = NULL, y = NULL, color = "CTPscore") +
+    theme_classic(base_size = 7) +
+    theme(plot.title  = element_text(face = "bold", hjust = 0.5, size = 8,
+                                     margin = margin(b = 1)),
+          axis.text   = element_text(color = "black", size = 7),
+          plot.margin = margin(1, 1, 1, 1))
+}
+
 dm_long <- pseudotime %>%
   pivot_longer(cols = all_of(ctps), names_to = "CTP", values_to = "score") %>%
   mutate(CTP = factor(CTP, levels = ctps))
 
-g_A <- ggplot(dm_long, aes(x = DC1, y = DC2, color = score)) +
-  geom_point(size = 0.5) +
-  scale_color_viridis_c(limits = c(-4, 4), oob = squish) +
-  facet_wrap(~ CTP, nrow = 3) +
-  theme_classic(base_size = 11) +
-  labs(color = "CTP score") +
-  theme(strip.background = element_blank(),
-        strip.text       = element_text(color = "black", face = "bold"),
-        axis.text        = element_text(color = "black"))
+p_r1 <- panel_ctp(dm_long, "R1")
+p_r2 <- panel_ctp(dm_long, "R2")
+p_r4 <- panel_ctp(dm_long, "R4")
+p_r3 <- panel_ctp(dm_long, "R3")
+p_mp <- panel_ctp(dm_long, "MP_Prolif")
+
+.no_leg <- function(p) p + theme(legend.position = "none")
+row_r1  <- cowplot::plot_grid(NULL, .no_leg(p_r1), NULL,
+                              ncol = 3, rel_widths = c(1, 2, 1))
+row_mid <- cowplot::plot_grid(.no_leg(p_r2), .no_leg(p_r4),
+                              ncol = 2, rel_widths = c(1, 1))
+row_r3  <- cowplot::plot_grid(NULL, .no_leg(p_r3), NULL,
+                              ncol = 3, rel_widths = c(1, 2, 1))
+row_mp  <- cowplot::plot_grid(NULL, .no_leg(p_mp), NULL,
+                              ncol = 3, rel_widths = c(1, 2, 1))
+
+leg <- cowplot::get_legend(
+  p_r1 + theme(legend.position = "bottom",
+               legend.key.size = unit(3, "mm"),
+               legend.title    = element_text(size = 8),
+               legend.text     = element_text(size = 8)))
+
+g_A <- cowplot::plot_grid(
+  row_r1, row_mid, row_r3, row_mp, leg,
+  ncol = 1, rel_heights = c(1, 1, 1, 1, 0.25))
 
 ggsave(here(output.path, "dc1vsdc2_ccRCC_CTPs.pdf"),
-       plot = g_A, width = 3.5, height = 4)
+       plot = g_A, width = 2.35, height = 3.8)
 
 
 # Panel B — pseudotime heatmap of top marker genes ####
@@ -96,11 +124,6 @@ df_genes <- data.frame(
   gene = unlist(genes_of_interest, use.names = FALSE),
   stringsAsFactors = FALSE
 ) %>%
-  # Minor robustness guard: 1 marker gene (CLEC18B) is in the rC3TP
-  # marker list but was filtered out at the per-cohort dataprep stage
-  # in this repo (the original repo retained ~19 more genes due to
-  # slightly different symbol-disambiguation behavior). Drop only the
-  # missing-from-SE rows; biology is unchanged.
   filter(gene %in% rownames(counts))
 df_genes$CTP <- factor(df_genes$CTP, levels = of.interest)
 subset <- counts[df_genes$gene, ]
@@ -252,10 +275,7 @@ ggsave(here(output.path, "Pseudotime_vs_Fuhrman_Grade_violin_TCGA_KIRC.pdf"),
 
 
 # Panel D — TME score boxplots by max-CTP × trajectory ####
-# Pseudotime CSV stored R1-R4 + MP_Prolif with underscores; merge with the
-# full CTPscore matrix (hyphenated names, including TME-* used here),
-# dropping the pseudotime copies of the malignant-epithelial CTPs to
-# avoid .x/.y suffixing on duplicate columns.
+
 ctp.df2 <- as.data.frame(t(CTPscore)) %>% rownames_to_column("sampleID")
 plot_D  <- pseudotime %>%
   dplyr::select(sampleID, DC1, DC2, DC3, DPT1) %>%

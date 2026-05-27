@@ -1,5 +1,5 @@
 #' ---
-#' title: Figure S9B — Pairwise CTP co-occurrence / mutual-exclusivity heatmap
+#' title: Figure S10B — Pairwise CTP co-occurrence / mutual-exclusivity heatmap
 #' author: Roy Elias
 #' date: 2026-05-08
 #' output:
@@ -15,8 +15,7 @@
 #' pre-specified pairs). Significance encoded as */**/*** (p < 0.05 /
 #' 0.01 / 0.001). Upper triangle and diagonal masked to gray.
 #'
-#' Adapted from code/11.1_CTP_utilization_co_occur.R in the working repo.
-
+#
 library(here)
 library(tidyverse)
 library(SummarizedExperiment)
@@ -24,8 +23,8 @@ library(ComplexHeatmap)
 library(circlize)
 library(grid)
 
-here::i_am("code/figS9B_co_occurrence_heatmap.R")
-output.path <- here("output/figS9B_co_occurrence_heatmap")
+here::i_am("code/figS10B_co_occurrence_heatmap.R")
+output.path <- here("output/figS10B_co_occurrence_heatmap")
 if (!dir.exists(output.path)) dir.create(output.path, recursive = TRUE)
 
 
@@ -138,7 +137,7 @@ h <- Heatmap(
   )
 )
 
-pdf(here(output.path, "figS9B_co_occurrence_heatmap.pdf"),
+pdf(here(output.path, "figS10B_co_occurrence_heatmap.pdf"),
     width = 4, height = 2.6)
 ComplexHeatmap::draw(h)
 dev.off()

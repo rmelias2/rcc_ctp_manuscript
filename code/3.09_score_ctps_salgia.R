@@ -11,11 +11,7 @@
 #' Score every Visium spot on the 17 CTPs via
 #' `rC3TP::run_ctp(mode = "inclusive", alpha = 0.05, n_perm = 10, seed = 1)`.
 #' Input: the Spatial assay's `data` layer (LogNormalize), joined across
-#' samples in 1.13. SCT is intentionally not used as the scoring input
-#' because its depth-corrected expression inflates low-abundance marker
-#' genes across spots, which collapses the permuted-null distribution
-#' and biases the downstream OR / Fisher utilization analysis. SCT is
-#' retained on the object for clustering / embedding only.
+#' samples in 1.13. 
 #' Outputs persisted into the Seurat object's metadata:
 #'   - <CTP>          : permuted-null normalized z-score (one column per CTP)
 #'   - <CTP>_util     : FDR-adjusted utilization call (column-wise BH, alpha = 0.05)

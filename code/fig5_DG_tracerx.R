@@ -8,17 +8,14 @@
 #'      highlight: zenburn
 #' ---
 #'
-#' Panel D: Trajectory concordance permutation test (10,000 shuffles of
-#'          per-sample Trajectory labels across multi-region patients).
+#' Panel D: Per-alteration frequency stacked bar across the TS-Discordant
+#'          subset of multi-region patients (Early/Int Private | Shared |
+#'          Late Private), sorted by Late-Private count.
 #' Panel E: Paired Wilcoxon — mean N alterations per patient,
 #'          Early/Int-CTP vs Late-CTP regions (paired patients only).
 #' Panel F: Same paired layout for mean WGII (whole-genome instability).
 #' Panel G: Highlight CTP heatmap for cases K206 / K153 / K220 / K136
 #'          showing CTPscores + per-sample mutation, WGII, TS, Trajectory.
-#'
-#' Direct port of code/12.2_tracerX_lesion_evolution.R; minimal edits
-#' (paths only). CTPmax / TS / Trajectory / CTP_stage definitions
-#' verbatim from the original.
 
 library(here)
 library(tidyverse)
@@ -49,8 +46,7 @@ meta <- as.data.frame(colData(se)) %>%
   left_join(ctp.scores.df, by = "sampleID") %>%
   left_join(calls,         by = "sampleID") %>%
   # Relabel CTPmax == "other" samples as TS = "Unc" (Unclassified) — i.e.,
-  # samples with no FDR-utilized R1-R4 / MP-Prolif CTP. They previously had
-  # TS = NA from rC3TP::ctp_calls(stringent).
+  # samples with no FDR-utilized R1-R4 / MP-Prolif CTP. 
   mutate(TS = if_else(CTPmax == "other", "Unc", TS))
 
 meta$TS         <- factor(meta$TS, levels = c("Early", "Intermediate", "Late", "Unc"))
@@ -160,57 +156,102 @@ paired_panel(paired_df, "mean_wgii",    "WGII",
              "TRACERx_multi_region_CTP_Early_vs_Late_WGII_paired.pdf")
 
 
-# Panel D — Trajectory concordance permutation test ####
-multi_traj <- meta %>%
-  filter(!is.na(Trajectory)) %>%
+# Panel D — Late-Private alteration frequency in TS-Discordant patients ####
+pt_to_mm <- 8 / .pt
+
+pt_stage <- multi.regions %>%
   group_by(ptID) %>%
-  filter(n() > 1) %>%
-  ungroup()
+  summarise(has_EI   = any(CTP_stage == "Early/Int", na.rm = TRUE),
+            has_Late = any(CTP_stage == "Late",      na.rm = TRUE),
+            .groups  = "drop") %>%
+  mutate(ts_group = case_when( has_EI &  has_Late ~ "Discordant",
+                               has_EI & !has_Late ~ "Early/Int only",
+                              !has_EI &  has_Late ~ "Late only",
+                              TRUE                ~ "Unc only"))
 
-obs_concordance <- multi_traj %>%
-  group_by(ptID) %>%
-  summarise(is_concordant = n_distinct(Trajectory) == 1) %>%
-  summarise(rate = mean(is_concordant)) %>%
-  pull(rate)
+disc_pts <- pt_stage %>% filter(ts_group == "Discordant") %>% pull(ptID)
 
-set.seed(123)
-n_perms <- 10000
-null_dist <- replicate(n_perms, {
-  shuffled_traj <- sample(multi_traj$Trajectory)
-  multi_traj %>%
-    mutate(shuffled = shuffled_traj) %>%
-    group_by(ptID) %>%
-    summarise(is_concordant = n_distinct(shuffled) == 1) %>%
-    summarise(rate = mean(is_concordant)) %>%
-    pull(rate)
-})
-p_val <- sum(null_dist >= obs_concordance) / n_perms
+gene_cols <- c("VHL","PBRM1","SETD2","PIK3CA","MTOR","PTEN","KDM5C",
+               "BAP1","TP53","TSC1","TSC2","ARID1A","TCEB1")
+cnv_cols  <- c("gain_1q","gain_2q","gain_5q","gain_7q","gain_8q",
+               "gain_12p","gain_20q","loss_1p","loss_3p","loss_4q",
+               "loss_6q","loss_8p","loss_9p","loss_14q")
+alt_cols  <- c(gene_cols, cnv_cols)
 
-p_concordance <- ggplot(data.frame(concordance = null_dist), aes(x = concordance)) +
-  geom_histogram(aes(y = ..density..), bins = 50,
-                 fill = "gray90", color = "gray70", linewidth = 0.2) +
-  geom_density(color = "gray40", linewidth = 0.6) +
-  geom_vline(xintercept = obs_concordance, color = "firebrick",
-             linetype = "dashed", linewidth = 0.8) +
-  annotate("text", x = obs_concordance - 0.02, y = Inf,
-           label = paste0("Observed: ", round(obs_concordance, 2)),
-           color = "firebrick", angle = 90, hjust = 1.1, vjust = 0,
-           size = 2.5, fontface = "bold") +
-  annotate("label", x = mean(null_dist), y = Inf,
-           label = "p < 0.0001", vjust = 2, size = 3,
-           label.size = NA, fill = alpha("white", 0.5)) +
-  labs(title = "Intra-patient Trajectory Concordance",
-       x = "Concordance Rate", y = "Density") +
-  scale_x_continuous(limits = c(0, 1), breaks = seq(0, 1, 0.2)) +
+alt_mat <- multi.regions %>%
+  dplyr::select(sampleID, ptID, CTP_stage, all_of(alt_cols)) %>%
+  filter(ptID %in% disc_pts, CTP_stage %in% c("Early/Int", "Late")) %>%
+  mutate(across(all_of(gene_cols), ~ as.integer(.x > 0)),
+         across(all_of(cnv_cols),  ~ as.integer(.x > 0)))
+
+classify_pair <- function(ei_vec, late_vec) {
+  ei_alt   <- any(ei_vec   == 1, na.rm = TRUE)
+  late_alt <- any(late_vec == 1, na.rm = TRUE)
+  if      ( late_alt & !ei_alt) "Late Private"
+  else if (!late_alt &  ei_alt) "Early/Int Private"
+  else if ( late_alt &  ei_alt) "Shared"
+  else                          "Absent"
+}
+
+per_pt_alt <- alt_mat %>%
+  pivot_longer(all_of(alt_cols), names_to = "alt", values_to = "v") %>%
+  group_by(ptID, alt, CTP_stage) %>%
+  summarise(v = list(v), .groups = "drop") %>%
+  pivot_wider(names_from = CTP_stage, values_from = v) %>%
+  rowwise() %>%
+  mutate(class = classify_pair(`Early/Int`, `Late`)) %>%
+  ungroup() %>%
+  dplyr::select(ptID, alt, class)
+
+alt_freq <- per_pt_alt %>%
+  group_by(alt) %>%
+  summarise(n_late_priv  = sum(class == "Late Private"),
+            n_early_priv = sum(class == "Early/Int Private"),
+            n_shared     = sum(class == "Shared"),
+            .groups = "drop") %>%
+  filter((n_late_priv + n_early_priv + n_shared) > 0) %>%
+  arrange(desc(n_late_priv))
+
+alt_order <- alt_freq$alt
+
+alt_freq_plot <- alt_freq %>%
+  pivot_longer(c(n_late_priv, n_shared, n_early_priv),
+               names_to = "class", values_to = "n") %>%
+  mutate(class = recode(class,
+                        n_late_priv  = "Late Private",
+                        n_early_priv = "Early/Int Private",
+                        n_shared     = "Shared"),
+         class = factor(class,
+                        levels = c("Early/Int Private", "Shared", "Late Private")),
+         alt   = factor(alt, levels = rev(alt_order)))
+
+p_D <- ggplot(alt_freq_plot, aes(x = n, y = alt, fill = class)) +
+  geom_col(color = "black", linewidth = 0.2,
+           position = position_stack(reverse = TRUE)) +
+  scale_fill_manual(values = c("Late Private"      = "red",
+                               "Shared"            = "gray70",
+                               "Early/Int Private" = "darkgreen"),
+                    name = NULL) +
+  scale_x_continuous(expand = expansion(mult = c(0, 0.05))) +
+  labs(x = paste0("N patients (of ", length(disc_pts), " TS-Discordant)"),
+       y = NULL) +
   theme_classic(base_size = 8) +
-  theme(plot.title    = element_text(hjust = 0.5, face = "bold", size = 8),
-        axis.text     = element_text(color = "black"),
-        panel.border  = element_rect(color = "black", fill = NA, linewidth = 0.5),
-        axis.line     = element_blank())
+  theme(axis.text       = element_text(size = 8, color = "black"),
+        axis.title      = element_text(size = 8),
+        legend.text     = element_text(size = 8),
+        legend.title    = element_text(size = 8),
+        legend.key.size = unit(3, "mm"),
+        legend.position = "right",
+        panel.grid      = element_blank(),
+        plot.margin     = margin(2, 2, 2, 2),
+        text            = element_text(family = "sans", size = 8))
 
-ggsave(plot = p_concordance,
-       filename = here(output.path, "Trajectory_Concordance_Permutation_Test.pdf"),
-       width = 2.2, height = 2.0, device = "pdf")
+ggsave(plot = p_D,
+       filename = here(output.path, "TRACERx_late_private_alteration_frequency.pdf"),
+       width = 3.5, height = 3.2)
+
+write_tsv(alt_freq,
+          here(output.path, "TRACERx_late_private_alteration_frequency.tsv"))
 
 
 # Panel G — highlight-cases CTP heatmap (K206 / K153 / K220 / K136) ####

@@ -8,15 +8,29 @@
 #'      highlight: zenburn
 #' ---
 #'
-#' Aggregate per-pattern NMF gene loadings within each Infomap community
-#' to produce a gene × CTP weight matrix. Communities not represented in
-#' >= 2 cohorts are dropped. Final 17 CTP labels (R1-R6, MP-*, TME-*,
-#' B-RenEpi/Epi) are mapped from community IDs using the rename map
-#' bundled with `rC3TP::ctp_weights`.
+#' Aggregate per-pattern NMF gene loadings within each Infomap community to
+#' produce a gene × CTP marker-weight matrix. Decision chain (all explicit
+#' here + in the sourced helper):
+#'   1. Keep only multi-dataset communities (CTP == "yes" from 2.02: an
+#'      Infomap community spanning > 1 cohort).
+#'   2. Aggregate loadings per community via comm_agg_weights() — per-cohort
+#'      rank-weighting, averaged across cohorts, top 100 genes per community.
+#'   3. Drop communities 16 and 17: although technically multi-dataset, their
+#'      membership was heavily skewed toward a single cohort, so they were not
+#'      retained as programs. (Single-dataset communities are already removed
+#'      by the CTP == "yes" filter.)
+#'   4. Assign the 17 canonical CTP labels via a fixed community -> label map.
+#'      Infomap numbering is deterministic (2.02 uses set.seed(123)).
+#'
+#' This script DEFINES the 17-CTP marker-gene weights. The resulting top-100
+#' lists (`ctp_topGenes.rds`) are the exact object redistributed as
+#' `rC3TP::ctp_weights`, and the aggregate-weight matrix / labels here are the
+#' source of that package data. rC3TP (which also bundles the scoring,
+#' trajectory, and transcriptomic-stage functions) can be accessed here:
+#' https://github.com/rmelias2/rC3TP
 
 library(here)
 library(tidyverse)
-library(rC3TP)
 
 source(here("code/functions/comm_agg_weights.R"))
 
@@ -45,36 +59,31 @@ aggWeights <- agg$aggWeights
 topGenes   <- agg$topGenes
 
 
-# Map community IDs → final CTP labels ####
-# Communities not in this map are dropped (the original drops CTP16, CTP17;
-# the canonical 17-CTP namespace lives in rC3TP::ctp_weights).
-ref_genes <- lapply(ctp_weights, rownames)
+# Map community IDs → final CTP labels (explicit) ####
+# Fixed community -> label map. Communities 16 and 17 are intentionally
+# omitted (multi-dataset, but membership skewed toward a single cohort — see
+# header). Single-dataset communities were already removed by the
+# CTP == "yes" filter above.
+ctp_rename <- c(
+  CTP1  = "B-RenEpi",  CTP2  = "MP-Ychr",   CTP3  = "TME-Stroma",
+  CTP4  = "R1",        CTP5  = "TME-Tcell", CTP6  = "MP-Prolif",
+  CTP7  = "MP-Trans",  CTP8  = "TME-Endo",  CTP9  = "R5",
+  CTP10 = "R4",        CTP11 = "TME-Myelo", CTP12 = "MP-Unch",
+  CTP13 = "R3",        CTP14 = "B-Epi",     CTP15 = "R6",
+  CTP18 = "MP-Cilia",  CTP21 = "R2"
+)
+# Guard: the hardcoded map assumes 2.02's deterministic community numbering.
+stopifnot(all(names(ctp_rename) %in% colnames(aggWeights)))
 
-best_match <- function(gs, candidates) {
-  best <- names(candidates)[1]
-  best_overlap <- -1
-  for (cid in names(candidates)) {
-    o <- length(intersect(gs, candidates[[cid]]))
-    if (o > best_overlap) { best_overlap <- o; best <- cid }
-  }
-  best
-}
-
-candidates  <- lapply(topGenes, rownames)
-rename_map  <- vapply(names(ref_genes),
-                      function(ctp) best_match(ref_genes[[ctp]], candidates),
-                      character(1))
-# rename_map: names = final CTP label, values = community id (e.g. "CTP4")
-
-# Invert: community id → final label
-inv_map     <- setNames(names(rename_map), unname(rename_map))
-
-keep_comm   <- intersect(colnames(aggWeights), names(inv_map))
+keep_comm   <- intersect(colnames(aggWeights), names(ctp_rename))  # preserves column order
 aggWeights  <- aggWeights[, keep_comm, drop = FALSE]
-colnames(aggWeights) <- inv_map[keep_comm]
+colnames(aggWeights) <- ctp_rename[keep_comm]
 
 topGenes    <- topGenes[keep_comm]
-names(topGenes) <- inv_map[keep_comm]
+names(topGenes) <- ctp_rename[keep_comm]
+
+# rename_map: names = final CTP label, values = community id (e.g. "CTP4")
+rename_map  <- setNames(names(ctp_rename), unname(ctp_rename))
 
 
 # Save ####

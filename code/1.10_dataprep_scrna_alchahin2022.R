@@ -10,9 +10,15 @@
 #'
 #' Build a Seurat object from the Alchahin 2022 ccRCC scRNA-seq study.
 #' Counts are extracted from the published Conos object
-#' (`conos.RCC.all.rds`); the conos UMAP embedding is preserved as the
-#' `umap` reduction; re-clustering is skipped. Counts are log-normalized
-#' for CTP scoring.
+#' (`conos.RCC.all.rds`); the conos UMAP embedding is read first. The UMAP
+#' used in the manuscript figures is then regenerated with the following
+#' processing (SCTransform -> RunPCA -> FindNeighbors ->
+#' FindClusters -> RunUMAP, dims = 1:30) 
+#'
+#' Note - frozen UMAP
+#' . The manuscript coordinates are frozen in
+#' `data/curated/scrna_manuscript_umap/Alchahin_umap.rds` and injected after
+#' the regeneration steps (For reproducibility)
 #'
 #' Source: Alchahin et al., "A transcriptional metastatic signature
 #' predicts survival in clear cell renal cell carcinoma,"
@@ -86,8 +92,38 @@ obj[["umap"]] <- CreateDimReducObject(embeddings = umap_mat,
                                       key = "umap_", assay = DefaultAssay(obj))
 
 
-# Normalize ####
+# Normalize (RNA LogNorm — input for CTP scoring) ####
 obj <- NormalizeData(obj, normalization.method = "LogNormalize", scale.factor = 10000)
+
+
+# Generate UMAP —
+
+obj <- SCTransform(obj, verbose = TRUE, conserve.memory = TRUE)
+obj <- RunPCA(obj, verbose = FALSE)
+obj <- FindNeighbors(obj, dims = 1:30)
+obj <- FindClusters(obj, resolution = 0.5)
+obj <- RunUMAP(obj, dims = 1:30, verbose = FALSE)
+DefaultAssay(obj) <- "RNA"
+
+
+# Frozen manuscript UMAP overwrite ####
+
+frozen_umap <- read_rds(here("data/curated/scrna_manuscript_umap/Alchahin_umap.rds"))
+stopifnot(all(colnames(obj) %in% frozen_umap$cellID))
+fu <- frozen_umap[match(colnames(obj), frozen_umap$cellID), ]
+
+obj@meta.data$umap1 <- fu$umap1
+obj@meta.data$umap2 <- fu$umap2
+
+umap_mat <- as.matrix(fu[, c("umap1", "umap2")])
+rownames(umap_mat) <- colnames(obj)
+colnames(umap_mat) <- c("umap_1", "umap_2")
+obj[["umap"]] <- CreateDimReducObject(embeddings = umap_mat,
+                                      key = "umap_", assay = DefaultAssay(obj))
+
+
+# Trim to RNA assay + frozen UMAP (SCT/PCA were provenance only) ####
+obj <- DietSeurat(obj, assays = "RNA", dimreducs = "umap")
 
 
 # Save ####

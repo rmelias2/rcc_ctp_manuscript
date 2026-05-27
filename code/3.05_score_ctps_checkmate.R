@@ -9,11 +9,7 @@
 #' ---
 #'
 #' Score CheckMate samples on the 17 CTPs using `rC3TP::ctp_zscore` over
-#' the ComBat-corrected log2(UQ-TPM) expression matrix. The package's
-#' `ctp_zscore` builds a CheckMate-specific gene-wise permuted null
-#' (10 reps, seed = 1) — identical algorithm to the original
-#' code/10.8_CM025_CTP_Mut_Cor.R, with the seed fixed for full
-#' reproducibility.
+#' the ComBat-corrected log2(UQ-TPM) expression matrix. 
 
 library(SummarizedExperiment)
 library(here)
