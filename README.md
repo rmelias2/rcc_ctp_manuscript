@@ -6,7 +6,7 @@
 > Elana J. Fertig\*, Atul Deshpande\*, Srinivasan Yegnasubramanian\*
 > _(\*corresponding authors)._ · bioRxiv, 2026
 
-This repository contains the end-to-end pipeline that defines the RCC consensus
+This repository contains the code that defines the RCC consensus
 transcriptomic programs (CTPs) and reproduces every figure and table in the
 manuscript. Scoring, trajectory, and transcriptomic-stage logic are distributed
 as a companion R package, **rC3TP** (<https://github.com/rmelias2/rC3TP>).
@@ -46,14 +46,6 @@ rcc_ctp_manuscript/
 └── rcc_ctp_manuscript.Rproj  # project anchor (paths resolved via `here`)
 ```
 
-**Conventions**
-- Each script reads from a previous script's `output/<name>/` folder and writes
-  only to its own `output/<this-script>/` folder.
-- All paths are resolved with `here::i_am()` / `here()` — never hardcoded.
-- Scripts are run interactively (stepped through in RStudio) and end with
-  `sessionInfo()`.
-
----
 
 ## Pipeline overview
 
@@ -93,14 +85,13 @@ use `rC3TP::run_ctp()`; see `MIGRATION.md` (if present) for engine/mode details.
 Raw inputs are not redistributed here. Processed datasets are publicly available
 per the original studies: `<TCGA, IMmotion151, JAVELIN Renal 101, UTSW Tumorgraft,
 CheckMate 025/010/009, TRACERx Renal, Li 2022, Zhang 2021, Alchahin 2022, Salgia
-spatial — add accessions / references>`. `<Note on how to obtain the source-data
-bundle, if applicable.>`
+spatial — add accessions / references>`. 
 
 ## Citation
 
 > Elias R, Nimgaonkar V, Xie BE, et al. Clear cell renal cell carcinoma
 > consensus transcriptomic programs reveal converging trajectories towards
-> aggressive disease. bioRxiv. 2026. `<DOI once available>`
+> aggressive disease. bioRxiv. 2026. 
 
 ## Corresponding authors
 
