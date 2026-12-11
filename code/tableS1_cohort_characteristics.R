@@ -16,6 +16,7 @@ library(here)
 library(tidyverse)
 library(gtsummary)
 library(flextable)
+source(here("code/functions/word_table.R"))
 
 here::i_am("code/tableS1_cohort_characteristics.R")
 output.path <- here("output/tableS1_cohort_characteristics")
@@ -27,67 +28,47 @@ meta <- read_csv(here("output/1.06_dataprep_bulk_unified_meta/fullcohortmeta.csv
 
 
 # Variables and factor formatting ####
-vars_to_include <- c("type", "DNAseq", "TFEB_TFE3_call", "CDKN2A_call", "sex",
-                     "Grade", "Stage", "IMDC_RISK_SCORE", "ARM",
-                     "OS_avail", "PFS_avail")
+binary_vars <- c("DNAseq", "TFEB_TFE3_call", "CDKN2A_call", "OS_avail", "PFS_avail")
+vars_to_include <- c("type", "sex", "Grade", "Stage", "IMDC_RISK_SCORE", "ARM", binary_vars)
 
 meta <- meta %>%
-  mutate(across(all_of(vars_to_include),
-                ~ fct_relevel(fct_na_value_to_level(as.factor(.), level = "N/A"),
-                              "N/A", after = Inf)))
+  mutate(across(all_of(setdiff(vars_to_include, binary_vars)),
+                ~ fct_drop(fct_relevel(fct_na_value_to_level(as.factor(.), level = "N/A"), "N/A", after = Inf))))
 
-attr(meta$dataset,         "label") <- "Dataset"
-attr(meta$type,            "label") <- "Tissue Type"
-attr(meta$DNAseq,          "label") <- "DNAseq Available"
-attr(meta$TFEB_TFE3_call,  "label") <- "TFEB/TFE3 Fusion Annotation"
-attr(meta$CDKN2A_call,     "label") <- "CDKN2A Deletion Annotation"
-attr(meta$sex,             "label") <- "Sex"
-attr(meta$Grade,           "label") <- "Nuclear Grade"
-attr(meta$Stage,           "label") <- "Clinical Stage"
-attr(meta$IMDC_RISK_SCORE, "label") <- "IMDC Score"
-attr(meta$ARM,             "label") <- "Treatment Arm"
-attr(meta$OS_avail,        "label") <- "OS Annotation"
-attr(meta$PFS_avail,       "label") <- "PFS Annotation"
+labels <- list(type = "Tissue type", sex = "Sex", Grade = "Fuhrman grade", Stage = "AJCC stage",
+               IMDC_RISK_SCORE = "IMDC risk", ARM = "Treatment arm", DNAseq = "DNA sequencing available",
+               TFEB_TFE3_call = "TFE3/TFEB fusion annotated", CDKN2A_call = "CDKN2A status annotated",
+               OS_avail = "OS annotated", PFS_avail = "PFS annotated")
 
 
-# Overall summary ####
-tbl_overall <- meta %>%
-  dplyr::select(all_of(vars_to_include)) %>%
-  tbl_summary(
-    statistic = list(all_categorical() ~ "{n} ({p}%)"),
-    digits    = all_categorical() ~ c(0, 1),
-    missing   = "no",
-    type      = list(everything() ~ "categorical")
-  ) %>%
-  modify_footnote(all_stat_cols() ~ NA) %>%
-  bold_labels() %>%
-  italicize_levels()
-
-
-# Stratified by dataset ####
-tbl_strat <- meta %>%
+# Summary, overall and by dataset ####
+tbl <- meta %>%
   dplyr::select(all_of(vars_to_include), dataset) %>%
   tbl_summary(
     by        = dataset,
+    label     = labels,
+    type      = c(list(all_of(setdiff(vars_to_include, binary_vars)) ~ "categorical"),
+                  map(binary_vars, ~ as.formula(paste0(.x, " ~ 'dichotomous'")))),
+    value     = map(binary_vars, ~ as.formula(paste0(.x, " ~ 'Yes'"))),
     statistic = list(all_categorical() ~ "{n} ({p}%)"),
     digits    = all_categorical() ~ c(0, 1),
     missing   = "no"
   ) %>%
-  modify_header(all_stat_cols() ~ "**{level}**\nN = {n}") %>%
-  modify_footnote(all_stat_cols() ~ NA) %>%
-  bold_labels() %>%
-  italicize_levels()
+  add_overall(last = FALSE, col_label = "**All**  \nN = {N}") %>%
+  modify_header(label ~ "**Characteristic**", all_stat_cols(stat_0 = FALSE) ~ "**{level}**  \nN = {n}") %>%
+  modify_footnote(everything() ~ NA) %>%
+  bold_labels()
 
 
-# Merge and write ####
-tbl_merged_gts <- tbl_merge(
-  tbls        = list(tbl_overall, tbl_strat),
-  tab_spanner = c(NA, "**By Dataset**")
-) %>%
-  modify_caption("**Table S1. Cohort Characteristics**")
+# Write ####
+ft <- tbl %>% as_flex_table() %>%
+  add_footer_lines(c("Values are n (%). N/A, not available or not applicable.",
+                     "AJCC, American Joint Committee on Cancer; A/A, avelumab + axitinib; A/B, atezolizumab + bevacizumab; IM151, IMmotion151; IMDC, International Metastatic RCC Database Consortium; JR101, JAVELIN Renal 101; OS, overall survival; PFS, progression-free survival; S, sunitinib; TCGA, The Cancer Genome Atlas Kidney Renal Clear Cell Carcinoma (TCGA-KIRC).")) %>%
+  word_table(size = 8)
+ft <- fontsize(ft, size = 7, part = "footer")
 
-tbl_merged_gts %>%
-  as_flex_table() %>%
-  flextable::save_as_docx(path = here(output.path, "Table1_Cohort_Characteristics.docx"))
+doc <- officer::read_docx()
+doc <- word_heading(doc, "Table S1. Cohort characteristics") %>% body_add_flextable(ft)
+print(doc, target = here(output.path, "Table1_Cohort_Characteristics.docx"))
 
 sessionInfo()

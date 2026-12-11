@@ -5,7 +5,7 @@
 #' @param rank_buffer Buffer to offset outliers
 #' @param ntopgenes Number of genes to select per pattern
 
-comm_agg_weights <- function(df, weight.dataset.equal = F, useRandomPatterns = F, rank_buffer = 9, merged_A_matrices, ntopgenes = 100){
+comm_agg_weights <- function(df, weight.dataset.equal = FALSE, useRandomPatterns = FALSE, rank_buffer = 9, merged_A_matrices, ntopgenes = 100){
   aggWeights <- matrix(0,nrow = nrow(merged_A_matrices),ncol = length(unique(df$comm_infomap)))
   colnames(aggWeights) <- unique(df$comm_infomap)
   rownames(aggWeights) <- rownames(merged_A_matrices)
@@ -20,7 +20,7 @@ comm_agg_weights <- function(df, weight.dataset.equal = F, useRandomPatterns = F
     smallA <- merged_A_matrices[,patnames]
     rankA <- smallA
     for (ii in 1:ncol(smallA)){
-      rankA[rownames(smallA)[order(smallA[,ii],decreasing = T)],ii] = seq(1,nrow(smallA))    
+      rankA[rownames(smallA)[order(smallA[,ii],decreasing = TRUE)],ii] <- seq(1,nrow(smallA))    
     }
     if(weight.dataset.equal){
       weightsA <- (1/(rankA + rank_buffer)) %*% diag(datasetWeights)
@@ -28,12 +28,12 @@ comm_agg_weights <- function(df, weight.dataset.equal = F, useRandomPatterns = F
       weightsA <- (1/(rankA + rank_buffer))
     }
     
-    aggWeights[,pp] <- apply(weightsA,1,mean) #Changing to mean, as opposed to sum. 
+    aggWeights[,pp] <- apply(weightsA,1,mean)
   }
   
   aggRanks <- aggWeights
   for (ii in 1:ncol(aggWeights)){
-    aggRanks[rownames(aggWeights)[order(aggWeights[,ii],decreasing = T)],ii] = seq(1,nrow(aggWeights))    
+    aggRanks[rownames(aggWeights)[order(aggWeights[,ii],decreasing = TRUE)],ii] <- seq(1,nrow(aggWeights))    
   }
   
   

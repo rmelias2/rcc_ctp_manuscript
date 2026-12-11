@@ -10,10 +10,10 @@
 #'
 #' Load the Li 2022 ccRCC + normal-kidney scRNA-seq atlas directly from
 #' h5ad using hdf5r.
-#' The published h5ad embedding (`obsm/X_umap`) is read first. The UMAP used
-#' in the manuscript figures is regenerated with the followin processing:
+#' The UMAP used in the manuscript figures is regenerated with the following
+#' processing:
 #' preprocessing (SCTransform -> RunPCA -> FindNeighbors -> FindClusters ->
-#' RunUMAP, dims = 1:30).  Counts are log-normalized for CTP scoring.
+#' RunUMAP, dims = 1:30).  The SCT assay is the input for CTP scoring.
 #'
 #' Note - frozen UMAP
 #' The manuscript coordinates are frozen in
@@ -32,6 +32,8 @@ library(Seurat)
 library(Matrix)
 library(hdf5r)
 library(readxl)
+
+set.seed(1)
 
 options(future.globals.maxSize = 30 * 1e9)
 
@@ -76,7 +78,7 @@ md <- lapply(obs_cols, function(nm) {
 })
 names(md) <- obs_cols
 
-# Decode categorical columns (h5ad stores cats in obs/__categories/<col>)
+# Decode categorical columns
 if (f$exists("obs/__categories")) {
   cat_grp <- f[["obs/__categories"]]
   for (nm in names(cat_grp)) {
@@ -88,7 +90,6 @@ if (f$exists("obs/__categories")) {
   }
 }
 
-# Newer h5ad (>= 0.8) stores categoricals as groups under obs/<col>/codes + obs/<col>/categories
 for (nm in obs_cols) {
   obj_path <- paste0("obs/", nm)
   if (f$exists(obj_path) && inherits(f[[obj_path]], "H5Group")) {
@@ -105,23 +106,12 @@ meta_df <- as.data.frame(md, stringsAsFactors = FALSE)
 rownames(meta_df) <- cell_ids
 
 
-# UMAP embedding ####
-umap_coords <- t(f[["obsm/X_umap"]][, ])
-colnames(umap_coords) <- c("umap_1", "umap_2")
-rownames(umap_coords) <- cell_ids
-
 f$close_all()
-
-meta_df$umap1 <- umap_coords[, 1]
-meta_df$umap2 <- umap_coords[, 2]
 
 
 # Build Seurat ####
 obj <- CreateSeuratObject(counts = counts, meta.data = meta_df,
                           project = "Li2022_Kidney")
-
-obj[["umap"]] <- CreateDimReducObject(embeddings = umap_coords[colnames(obj), ],
-                                      key = "umap_", assay = DefaultAssay(obj))
 
 
 # Consolidated cell types ####
@@ -137,11 +127,11 @@ md2 <- obj@meta.data %>%
 obj@meta.data <- md2
 
 
-# Normalize (RNA LogNorm — input for CTP scoring) ####
+# Normalize (RNA LogNorm) ####
 obj <- NormalizeData(obj, normalization.method = "LogNormalize", scale.factor = 10000)
 
 
-# Generate UMAP 
+# SCTransform (input for CTP scoring) + UMAP
 obj <- SCTransform(obj, verbose = TRUE, conserve.memory = TRUE)
 obj <- RunPCA(obj, verbose = FALSE)
 obj <- FindNeighbors(obj, dims = 1:30)
@@ -167,8 +157,8 @@ obj[["umap"]] <- CreateDimReducObject(embeddings = umap_mat,
                                       key = "umap_", assay = DefaultAssay(obj))
 
 
-# Trim to RNA assay + frozen UMAP (SCT/PCA were provenance only) ####
-obj <- DietSeurat(obj, assays = "RNA", dimreducs = "umap")
+# Trim to RNA + SCT assays + frozen UMAP (SCT is the input for CTP scoring) ####
+obj <- DietSeurat(obj, assays = c("RNA", "SCT"), dimreducs = "umap")
 
 
 # Save ####

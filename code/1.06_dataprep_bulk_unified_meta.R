@@ -42,7 +42,7 @@ mut.df  <- as.data.frame(t(mut.dat)) %>% rownames_to_column("sampleID")
 meta <- left_join(rna.seq.manifest, mut.df)
 meta <- meta %>% mutate(
   DNAseq         = if_else(is.na(VHL),    "No", "Yes"),
-  TFEB_TFE3_call = if_else(is.na(MITF),   "No", "Yes"),
+  TFEB_TFE3_call = if_else(is.na(TFE3_TFEB_fusion), "No", "Yes"),
   CDKN2A_call    = if_else(is.na(CDKN2A), "No", "Yes")
 )
 

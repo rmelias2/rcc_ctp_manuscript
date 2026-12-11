@@ -12,13 +12,9 @@
 #' fit a logistic regression of `mutation_status ~ CTP_zscore` separately
 #' for every (CTP × gene) pair, BH-adjust p-values within cohort, and
 #' save to CSV. Cohorts:
-#'   - IM151    (FMI panel, "mut" / "wt" + MITF_fus from TFE3/TFEB call)
-#'   - TCGA     (kirc_mut_mat — Alt / Wt / NA)
-#'   - JR101    (per-sample 0/1 mutation calls)
-#'   - CheckMate009/010/025 (mutation columns in clinicogenomic; CDKN2A
-#'     extracted from "Deletion_9p21.3")
-#'   - TRACERx Renal (mutation columns in colData; CDKN2A extracted
-#'     from "loss_9p")
+#'   - TCGA, IM151, JR101 (unified Alt / Wt / NA matrix from 1.05)
+#'   - CheckMate 009/010/025 and TRACERx Renal (Alt / Wt / NA matrices
+#'     from 1.14)
 
 library(SummarizedExperiment)
 library(here)
@@ -28,6 +24,7 @@ library(broom)
 here::i_am("code/3.07_associate_ctps_mutations.R")
 output.path <- here("output/3.07_associate_ctps_mutations")
 if (!dir.exists(output.path)) dir.create(output.path, recursive = TRUE)
+source(here("code/functions/first_tcga_sample.R"))
 
 
 # Helper: logistic regression for one CTP × gene pair ####
@@ -79,7 +76,7 @@ mut_to_status <- function(m) {
 mut_long <- mut_to_status(mut)
 
 # Per-cohort subsets
-meta <- as.data.frame(colData(se)) %>% filter(type != "Normal")
+meta <- as.data.frame(colData(se)) %>% filter(type != "Normal") %>% first_tcga_sample()
 
 cohorts <- list(IM151 = "IM151", TCGA = "TCGA", JR101 = "JR101")
 all_main <- map_dfr(names(cohorts), function(co) {
@@ -95,42 +92,24 @@ write_csv(all_main, here(output.path, "main_cohorts_associations.csv"))
 
 
 # CheckMate ####
-cm_se  <- readRDS(here("output/1.11_dataprep_bulk_checkmate025/checkmate_se.rds"))
-cm_zsc <- readRDS(here("output/3.05_score_ctps_checkmate/checkmate_zscores.rds"))
+val_mut <- readRDS(here("output/1.14_dataprep_bulk_validation_mutation/validation_mut_mat.rds"))
+val_genes <- c("VHL", "BAP1", "PBRM1", "TSC1", "PTEN", "TP53", "KDM5C", "CDKN2A")
+val_mut <- map(val_mut, ~ .x[val_genes, ])
+cm_zsc  <- readRDS(here("output/3.05_score_ctps_checkmate/checkmate_zscores.rds"))
 rownames(cm_zsc) <- gsub("-", "_", rownames(cm_zsc))
 
-cm_meta <- as.data.frame(colData(cm_se)) %>%
-  dplyr::rename(CDKN2A = Deletion_9p21.3) %>%
-  filter(!is.na(VHL))
-
-cm_goi <- c("VHL", "BAP1", "PBRM1", "TSC1", "PTEN", "TP53", "KDM5C", "CDKN2A")
-cm_status <- cm_meta %>%
-  dplyr::select(RNA_ID, all_of(cm_goi)) %>%
-  mutate(across(all_of(cm_goi), ~ ifelse(. == "MUT", 1L,
-                                  ifelse(. == "WT", 0L, NA_integer_))))
-names(cm_status)[-1] <- paste0(names(cm_status)[-1], "_mut")
-
-cm_assoc <- run_assoc(cm_zsc, cm_status, "RNA_ID", "CheckMate")
+cm_mut   <- val_mut$CheckMate[, !is.na(val_mut$CheckMate["VHL", ])]
+cm_assoc <- run_assoc(cm_zsc, mut_to_status(cm_mut), "sampleID", "CheckMate")
 write_csv(cm_assoc, here(output.path, "checkmate_associations.csv"))
 
 
 # TRACERx ####
-tx_se  <- readRDS(here("output/1.12_dataprep_bulk_TRACERx/tracerx_se.rds"))
 tx_zsc <- readRDS(here("output/3.06_score_ctps_tracerx/tracerx_zscores.rds"))
 rownames(tx_zsc) <- gsub("-", "_", rownames(tx_zsc))
 
-tx_meta <- as.data.frame(colData(tx_se)) %>%
-  dplyr::rename(CDKN2A = loss_9p) %>%
-  filter(!is.na(VHL))
+tx_mut <- val_mut$TRACERx[, !is.na(val_mut$TRACERx["VHL", ])]
 
-tx_goi <- c("VHL", "BAP1", "PBRM1", "TSC1", "PTEN", "TP53", "KDM5C", "CDKN2A")
-tx_status <- tx_meta %>%
-  dplyr::select(sampleID, all_of(tx_goi)) %>%
-  mutate(across(all_of(tx_goi), ~ ifelse(. != 0 & !is.na(.), 1L,
-                                  ifelse(. == 0, 0L, NA_integer_))))
-names(tx_status)[-1] <- paste0(names(tx_status)[-1], "_mut")
-
-tx_assoc <- run_assoc(tx_zsc, tx_status, "sampleID", "TRACERx")
+tx_assoc <- run_assoc(tx_zsc, mut_to_status(tx_mut), "sampleID", "TRACERx")
 write_csv(tx_assoc, here(output.path, "tracerx_associations.csv"))
 
 

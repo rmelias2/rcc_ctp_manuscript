@@ -27,6 +27,8 @@
 # Access requires an approved EGA Data Access Agreement with Genentech
 # (the original sponsor); the files above are the de-identified
 # clinical / RNA-seq / FMI tables released through that mechanism.
+# Provenance only: analyses use the frozen unified SE (1.04); this SE is
+# rebuilt for the live-vs-frozen check in 1.04.
 ##########################
 
 library(SummarizedExperiment)
@@ -56,26 +58,6 @@ sum(keep)
 mat <- mat[keep, ]
 median(colSums(mat))
 dim(mat)
-
-
-# Full TPM SE (pre-ID conversion) ####
-gene_ids <- log2tpm[, 1:3]
-rowDat <- gene_ids %>% filter(X1 %in% rownames(mat))
-all(rowDat$X1 == rownames(mat))
-colDat <- clin %>%
-  dplyr::rename(sampleID = RNASEQ_SAMPLE_ID) %>%
-  filter(sampleID %in% colnames(mat)) %>%
-  dplyr::select(sampleID, everything())
-colDat$sampleID <- factor(colDat$sampleID, levels = colnames(mat))
-colDat <- colDat %>% arrange(sampleID)
-all(colDat$sampleID == colnames(mat))
-
-se_full <- SummarizedExperiment(
-  assays  = list("tpm" = mat),
-  rowData = rowDat,
-  colData = colDat
-)
-write_rds(se_full, here(output.path, "IM151_tpm_full_se.rds"))
 
 
 # Convert IDs (ENTREZID → ENSEMBL) ####
@@ -124,9 +106,5 @@ se <- SummarizedExperiment(
 )
 write_rds(se, here(output.path, "IM151_log2tpm_se.rds"))
 
-
-# Full Metadata ####
-meta <- left_join(meta, clin, by = c("sampleID" = "RNASEQ_SAMPLE_ID"))
-write_tsv(meta, here(output.path, "IM151_meta_full.tsv"))
 
 sessionInfo()

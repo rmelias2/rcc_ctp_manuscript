@@ -8,23 +8,20 @@
 #'      highlight: zenburn
 #' ---
 #'
-#' For each scRNA-seq dataset, call cells "significant" for a CTP if
-#' their FDR-adjusted one-sided z-score p < 0.05, then run Fisher's
-#' exact tests of cell-type × CTP utilization. Output a per-dataset CSV
+#' For each scRNA-seq dataset, run Fisher's exact tests of cell-type × CTP
+#' utilization, using the per-cell utilization calls from 3.03. Output a per-dataset CSV
 #' with raw OR, Haldane-Anscombe-smoothed log(OR), winsorized log(OR)
 #' for plotting, and BH-adjusted p across all (CTP, cell_type) pairs.
 
 library(here)
 library(tidyverse)
-
-set.seed(1)
+library(rC3TP)
 
 here::i_am("code/3.04_score_ctps_scrna_celltype_fisher.R")
 output.path <- here("output/3.04_score_ctps_scrna_celltype_fisher")
 if (!dir.exists(output.path)) dir.create(output.path, recursive = TRUE)
 
 
-cutoff_p <- 0.05    # cell-level "on" threshold (BH-adjusted)
 winsor_q <- 0.99    # winsor quantile for |log OR|
 cc       <- 0.5     # Haldane-Anscombe correction
 
@@ -34,12 +31,8 @@ score_fisher <- function(meta, ctps) {
   meta <- meta %>%
     mutate(consolidated_celltype = if_else(is.na(consolidated_celltype),
                                            "Unk", consolidated_celltype))
-  zsc <- as.matrix(meta[, ctps, drop = FALSE])
-
-  # one-sided p, then BH per CTP across cells
-  pval <- t(1 - pnorm(zsc))
-  adj  <- apply(pval, 1, p.adjust, method = "BH")
-  adj  <- as.data.frame(adj)
+  adj <- meta[, paste0(ctps, "_util"), drop = FALSE] * 1L
+  colnames(adj) <- ctps
   adj$consolidated_celltype <- meta$consolidated_celltype
 
   cell_types <- sort(unique(adj$consolidated_celltype))
@@ -47,7 +40,7 @@ score_fisher <- function(meta, ctps) {
   ii <- 0L
 
   for (ctp in ctps) {
-    on  <- adj[[ctp]] < cutoff_p
+    on  <- adj[[ctp]] == 1
     for (ct in cell_types) {
       is_ct <- adj$consolidated_celltype == ct
       a <- sum( is_ct &  on)
@@ -93,8 +86,7 @@ score_fisher <- function(meta, ctps) {
 }
 
 
-# Load rC3TP for canonical CTP column names ####
-suppressPackageStartupMessages(library(rC3TP))
+# Canonical CTP column names ####
 ctp_cols <- names(ctp_weights)
 
 

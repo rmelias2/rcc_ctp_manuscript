@@ -10,11 +10,10 @@
 #'
 #' Build a Seurat object from the Curated Cancer Cell Atlas Zhang2021
 #' kidney bundle (Cells.csv, Samples.csv, Genes.txt,
-#' Exp_data_UMIcounts.mtx). Published UMAP coords (umap1/umap2 in
-#' Cells.csv) are read first. The UMAP used in the manuscript is
+#' Exp_data_UMIcounts.mtx). The UMAP used in the manuscript is
 #' regenerated with the following processing (SCTransform ->
 #' RunPCA -> FindNeighbors -> FindClusters -> RunUMAP, dims = 1:30) 
-#' Log-normalized counts are stored for CTP scoring.
+#' The SCT assay is the input for CTP scoring.
 #'
 #' Note - frozen UMAP
 #' The manuscript coordinates are frozen in
@@ -33,6 +32,8 @@ library(tidyverse)
 library(Seurat)
 library(Matrix)
 library(readxl)
+
+set.seed(1)
 
 options(future.globals.maxSize = 20 * 1e9)
 
@@ -78,19 +79,12 @@ meta_df <- left_join(meta_df, cell_anno, by = c("cell_type", "cell_subtype"))
 obj <- CreateSeuratObject(counts = counts, meta.data = meta_df,
                           project = "Zhang2021_Kidney")
 
-# Original UMAP as `umap` reduction
-umap_mat <- as.matrix(meta_df[, c("umap1", "umap2")])
-rownames(umap_mat) <- meta_df$cellID
-colnames(umap_mat) <- c("umap_1", "umap_2")
-obj[["umap"]] <- CreateDimReducObject(embeddings = umap_mat[colnames(obj), ],
-                                      key = "umap_", assay = DefaultAssay(obj))
 
-
-# Normalize (RNA LogNorm — input for CTP scoring) ####
+# Normalize (RNA LogNorm) ####
 obj <- NormalizeData(obj, normalization.method = "LogNormalize", scale.factor = 10000)
 
 
-# Generate UMAP
+# SCTransform (input for CTP scoring) + UMAP
 obj <- SCTransform(obj, verbose = TRUE)
 obj <- RunPCA(obj, verbose = FALSE)
 obj <- FindNeighbors(obj, dims = 1:30)
@@ -115,8 +109,8 @@ obj[["umap"]] <- CreateDimReducObject(embeddings = umap_mat,
                                       key = "umap_", assay = DefaultAssay(obj))
 
 
-# Trim to RNA assay + frozen UMAP (SCT/PCA were provenance only) ####
-obj <- DietSeurat(obj, assays = "RNA", dimreducs = "umap")
+# Trim to RNA + SCT assays + frozen UMAP (SCT is the input for CTP scoring) ####
+obj <- DietSeurat(obj, assays = c("RNA", "SCT"), dimreducs = "umap")
 
 
 # Save ####

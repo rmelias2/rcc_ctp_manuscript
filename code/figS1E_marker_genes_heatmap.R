@@ -18,10 +18,9 @@ library(tidyverse)
 library(ComplexHeatmap)
 library(circlize)
 library(readxl)
-library(rC3TP)
 
 here::i_am("code/figS1E_marker_genes_heatmap.R")
-output.path <- here("output/figS1E_marker_genes_heatmap")
+output.path <- here("output/figS1/figS1E_marker_genes_heatmap")
 if (!dir.exists(output.path)) dir.create(output.path, recursive = TRUE)
 
 
@@ -62,7 +61,7 @@ col_vec <- ifelse(left_labels %in% dups, "red", "black")
 left_mark <- rowAnnotation(
   mark = anno_mark(at = mark_at_left, labels = left_labels,
                    which = "row", side = "left",
-                   labels_gp = gpar(fontsize = 6, col = col_vec))
+                   labels_gp = gpar(fontsize = 8, col = col_vec))
 )
 
 
@@ -86,8 +85,9 @@ h <- Heatmap(
   heatmap_legend_param = list(title = "Agg Weight")
 )
 
-pdf(here(output.path, "marker_genes_heatmap.pdf"), width = 3.5, height = 4)
+cairo_pdf(here(output.path, "marker_genes_heatmap.pdf"), width = 3.5, height = 5, family = "Arial")
 draw(h)
 dev.off()
+saveRDS(grid.grabExpr(draw(h), width = 3.5, height = 4.8), here(output.path, "FigS1E_panel.rds"))
 
 sessionInfo()

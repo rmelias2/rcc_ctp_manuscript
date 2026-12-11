@@ -20,7 +20,7 @@ heatmap_cluster <- function(input.matrix, dist.method = "euclidean", clust.metho
   col_dend <- hclust(dist_matrix, method = clust.method)
   output[["col_dend"]] <- dendsort(col_dend, type = "average")
   
-  p_dist_matrix <- dist(input.matrix, method = dist.method)  # Transpose to cluster samples
+  p_dist_matrix <- dist(input.matrix, method = dist.method)
   row_dend <- hclust(p_dist_matrix, method = clust.method)
   output[["row_dend"]] <- dendsort(row_dend, type = "average")
   return(output)

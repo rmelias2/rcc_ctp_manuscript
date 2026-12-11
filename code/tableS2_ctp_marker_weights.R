@@ -21,7 +21,7 @@ if (!dir.exists(output.path)) dir.create(output.path, recursive = TRUE)
 
 
 # Inputs ####
-top_genes <- readRDS(here("output/2.03_define_ctps_marker_genes/ctp_topGenes.rds"))
+top_genes <- rC3TP::ctp_weights
 
 ctp_order <- c("R1", "R2", "R3", "R4", "R5", "R6",
                "MP-Prolif", "MP-Trans", "MP-Cilia", "MP-Unch", "MP-Ychr",

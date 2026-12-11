@@ -10,22 +10,22 @@
 #'
 #' Three-cohort (TCGA / IMmotion151 / JAVELIN Renal 101) heatmap of
 #' z-scaled expression for the top 100 marker genes per CTP, with samples
-#' ordered by CTPmax and CTPscore z-scores annotated above. Curated gene
-#' labels are read from `data/curated/fig1_genes_to_annotate.xlsx`.
+#' split by CTPmax and clustered within each split, and CTPscore z-scores
+#' annotated above. Curated gene labels are read from
+#' `data/curated/fig1_genes_to_annotate.xlsx`.
 
 library(SummarizedExperiment)
 library(here)
 library(tidyverse)
 library(ComplexHeatmap)
 library(circlize)
-library(gtools)
 library(readxl)
 library(rC3TP)
 
 source(here("code/functions/heatmap_cluster.R"))
 
 here::i_am("code/fig1B_CTPscore_expression_heatmap.R")
-output.path <- here("output/fig1B_CTPscore_expression_heatmap")
+output.path <- here("output/fig1/fig1B_CTPscore_expression_heatmap")
 if (!dir.exists(output.path)) dir.create(output.path, recursive = TRUE)
 
 
@@ -112,7 +112,8 @@ ha <- HeatmapAnnotation(
   na_col              = "white",
   show_legend         = FALSE,
   annotation_name_gp  = gpar(fontsize = 8),
-  simple_anno_size    = unit(0.2, "cm")
+  annotation_label    = c(ctp.order, "Dataset"),
+  simple_anno_size    = unit(0.25, "cm")
 )
 
 
@@ -192,17 +193,20 @@ h <- Heatmap(
   row_names_gp        = gpar(fontsize = 8),
   column_split        = meta$CTP_max_name,
   cluster_columns     = FALSE,
-  column_title_rot    = 45,
+  column_title_rot    = 90,
   use_raster          = TRUE,
   raster_quality      = 10,
   raster_device       = "png",
   raster_by_magick    = TRUE
 )
 
-pdf(here(output.path, "Fig1B_CTPscore_expression_heatmap.pdf"), width = 6, height = 7)
+pB <- grid.grabExpr(draw(h), width = 14.1 / 2.54, height = 17.8 / 2.54)
+saveRDS(pB, here(output.path, "Fig1B_panel.rds"))
+
+cairo_pdf(here(output.path, "Fig1B_CTPscore_expression_heatmap.pdf"), width = 18.6 / 2.54, height = 17.6 / 2.54, family = "Arial")
 draw(h,
      annotation_legend_list = list(ctp.legend, heatmap.legend, dataset.legend),
-     annotation_legend_side = "bottom")
+     annotation_legend_side = "right")
 dev.off()
 
 sessionInfo()

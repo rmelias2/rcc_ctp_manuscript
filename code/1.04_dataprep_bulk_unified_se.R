@@ -8,19 +8,16 @@
 #'      highlight: zenburn
 #' ---
 #'
-#' Combine the three per-cohort log2tpm SEs (TCGA-KIRC, IMmotion151,
-#' JAVELIN Renal 101) into a single unified SummarizedExperiment on the
-#' intersection of detected genes, then subset to the union of the top
-#' 6,000 rowMAD genes from each cohort.
-#'
+#' The unified discovery SE (TCGA-KIRC, IMmotion151, JAVELIN Renal 101):
+#' intersection of detected genes (full), and the union of the top 6,000
+#' rowMAD genes from each cohort (top genes; the CoGAPS input).
 #'
 #' #### IMPORTANT — frozen-output policy ####
-#' Running this script may produce slightly different results over time as
-#' the current Bioconductor stack (`org.Hs.eg.db`, `clusterProfiler::bitr`)
-#' may be updated ultering gene conversions. This script runs on Cached results.
-#' `code/01.0_unified_dataset_prep.R`. At the end of the script we **overwrite** the
-#' two saved SE files with frozen artifacts copied from the original
-#' run (`data/curated/frozen_unified_se/`).
+#' The saved outputs are the frozen artifacts from the original run
+#' (`data/curated/frozen_unified_se/`). The per-cohort SEs from 1.01-1.03 are
+#' rebuilt live here only as a check, because 1.02 / 1.03 convert gene IDs
+#' with the current `org.Hs.eg.db` and drift over time. The check prints how
+#' far the live rebuild is from the frozen SE.
 
 library(SummarizedExperiment)
 library(matrixStats)
@@ -77,33 +74,31 @@ int <- GenomicRanges::union(int, top.im)
 length(int)
 
 
-# Dataset label mirrors cohort ####
-se_merged$dataset <- se_merged$cohort
-
-se_merged_topgenes <- se_merged[int, ]
-
-cat("Live rebuild — full SE:", nrow(se_merged),
-    "  top-genes SE:", nrow(se_merged_topgenes), "\n")
-
-
-# ---------------------------------------------------------------- #
-# Frozen-output overwrite ####
-# ---------------------------------------------------------------- #
-# Replace the live-rebuilt outputs with the manuscript-frozen SEs so
-# downstream NMF/CTP analyses use the exact rownames the CoGAPS
-# factor matrices were generated against.
-
+# Frozen SEs ####
 frozen_dir <- here("data/curated/frozen_unified_se")
 fro_full   <- readRDS(file.path(frozen_dir, "log2tpm_se_unified.rds"))
 fro_top    <- readRDS(file.path(frozen_dir, "log2tpm_se_unified_topgenes.rds"))
 
 cohort_remap <- c(kirc = "TCGA", imm151 = "IM151", jav_ren_101 = "JR101")
-fro_full$cohort  <- unname(cohort_remap[fro_full$cohort])
-fro_top$cohort   <- unname(cohort_remap[fro_top$cohort])
-# `dataset` already uses the new labels (TCGA/IM151/JR101); leave as is.
+fro_full$cohort <- unname(cohort_remap[fro_full$cohort])
+fro_top$cohort  <- unname(cohort_remap[fro_top$cohort])
 
-cat("Frozen SE     — full:", nrow(fro_full),
-    "  top-genes:", nrow(fro_top), "\n")
+
+# Live rebuild vs frozen ####
+live_check <- map_dfr(c("TCGA", "IM151", "JR101"), function(co) {
+  live <- se_list[[match(co, c("TCGA", "IM151", "JR101"))]]
+  fro  <- fro_full[, fro_full$cohort == co]
+  g    <- intersect(rownames(live), rownames(fro))
+  tibble(cohort        = co,
+         frozen_genes  = nrow(fro),
+         missing_live  = nrow(fro) - length(g),
+         symbol_diff   = sum(rowData(live)$SYMBOL[match(g, rownames(live))] != rowData(fro)$SYMBOL[match(g, rownames(fro))], na.rm = TRUE),
+         max_abs_diff  = max(abs(assay(live)[g, colnames(fro)] - assay(fro)[g, ])))
+})
+print(live_check)
+cat("Top genes — live:", length(int), " frozen:", nrow(fro_top),
+    " shared:", length(intersect(int, rownames(fro_top))), "\n")
+write_csv(live_check, here(output.path, "live_vs_frozen_check.csv"))
 
 
 # Save (frozen artifacts are the canonical outputs) ####

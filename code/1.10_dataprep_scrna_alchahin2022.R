@@ -9,14 +9,15 @@
 #' ---
 #'
 #' Build a Seurat object from the Alchahin 2022 ccRCC scRNA-seq study.
-#' Counts are extracted from the published Conos object
-#' (`conos.RCC.all.rds`); the conos UMAP embedding is read first. The UMAP
-#' used in the manuscript figures is then regenerated with the following
-#' processing (SCTransform -> RunPCA -> FindNeighbors ->
-#' FindClusters -> RunUMAP, dims = 1:30) 
+#' Raw UMI counts are extracted from the published Conos object
+#' (`conos.RCC.all.rds`, `misc$rawCounts` of each sample; `counts` holds
+#' pagoda2-normalized values). The UMAP used in the manuscript figures is
+#' regenerated with the following processing (SCTransform -> RunPCA ->
+#' FindNeighbors -> FindClusters -> RunUMAP, dims = 1:30). The SCT assay
+#' is the input for CTP scoring.
 #'
 #' Note - frozen UMAP
-#' . The manuscript coordinates are frozen in
+#' The manuscript coordinates are frozen in
 #' `data/curated/scrna_manuscript_umap/Alchahin_umap.rds` and injected after
 #' the regeneration steps (For reproducibility)
 #'
@@ -31,6 +32,8 @@ library(tidyverse)
 library(Seurat)
 library(Matrix)
 library(readxl)
+
+set.seed(1)
 
 options(future.globals.maxSize = 30 * 1e9)
 
@@ -52,15 +55,11 @@ cell_meta <- cell_meta %>%
   left_join(cell_annotations, by = intersect(names(cell_meta), names(cell_annotations)))
 
 
-# Conos object: counts + UMAP ####
+# Conos object: counts ####
 conos.obj <- readRDS(here("data/alchahin2022/conos.RCC.all.rds"))
 
-umap_df <- as.data.frame(conos.obj$embedding)
-umap_df$Barcode <- rownames(umap_df)
-cell_meta <- left_join(cell_meta, umap_df, by = "Barcode")
-
 counts_list <- lapply(names(conos.obj$samples), function(snm) {
-  t(conos.obj$samples[[snm]]$counts)
+  t(conos.obj$samples[[snm]]$misc$rawCounts)
 })
 counts <- do.call(cbind, counts_list)
 counts <- Matrix(counts, sparse = TRUE)
@@ -78,26 +77,13 @@ stopifnot(identical(colnames(counts), rownames(cell_meta)))
 
 # Build Seurat ####
 obj <- CreateSeuratObject(counts = counts, project = "Alchahin2022", meta.data = cell_meta)
-DefaultAssay(obj) <- "RNA"
-
-# Original UMAP as reduction
-obj@meta.data$umap1 <- obj@meta.data$V1
-obj@meta.data$umap2 <- obj@meta.data$V2
-obj@meta.data$V1 <- NULL
-obj@meta.data$V2 <- NULL
-
-umap_mat <- as.matrix(obj@meta.data[, c("umap1", "umap2")])
-colnames(umap_mat) <- c("umap_1", "umap_2")
-obj[["umap"]] <- CreateDimReducObject(embeddings = umap_mat,
-                                      key = "umap_", assay = DefaultAssay(obj))
 
 
-# Normalize (RNA LogNorm — input for CTP scoring) ####
+# Normalize (RNA LogNorm) ####
 obj <- NormalizeData(obj, normalization.method = "LogNormalize", scale.factor = 10000)
 
 
-# Generate UMAP —
-
+# SCTransform (input for CTP scoring) + UMAP
 obj <- SCTransform(obj, verbose = TRUE, conserve.memory = TRUE)
 obj <- RunPCA(obj, verbose = FALSE)
 obj <- FindNeighbors(obj, dims = 1:30)
@@ -122,8 +108,8 @@ obj[["umap"]] <- CreateDimReducObject(embeddings = umap_mat,
                                       key = "umap_", assay = DefaultAssay(obj))
 
 
-# Trim to RNA assay + frozen UMAP (SCT/PCA were provenance only) ####
-obj <- DietSeurat(obj, assays = "RNA", dimreducs = "umap")
+# Trim to RNA + SCT assays + frozen UMAP (SCT is the input for CTP scoring) ####
+obj <- DietSeurat(obj, assays = c("RNA", "SCT"), dimreducs = "umap")
 
 
 # Save ####

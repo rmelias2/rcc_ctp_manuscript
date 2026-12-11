@@ -8,19 +8,17 @@
 #'      highlight: zenburn
 #' ---
 #'
-#' Score PDX samples on the 17 CTPs and normalize against
-#' the bulk-cohort null parameters from `3.01_score_ctps_bulk` so PDX
-#' z-scores are interpretable on the same scale as the unified-bulk
-#' z-scores. 
+#' PDX CTPscores as provided by UTSW (data/utsw_tg/Score_data_10262026.csv,
+#' rC3TP run on all N/T/TG RNA-seq samples), restricted to patients with a
+#' PDX (TG + matched T + N). Utilization is called from these z-scores with
+#' rC3TP::ctp_util (one-sided p, BH across CTPs within sample, < 0.05).
 #' Output:
 #'   - pdx_zscores.rds  CTP × sample z-score matrix
+#'   - pdx_util.rds     CTP × sample utilization calls
 
-library(SummarizedExperiment)
 library(here)
 library(tidyverse)
-library(rC3TP)  # only for ctp_weights reference list
-
-source(here("code/functions/CTPscore.R"))
+library(rC3TP)
 
 here::i_am("code/3.02_score_ctps_pdx.R")
 output.path <- here("output/3.02_score_ctps_pdx")
@@ -28,24 +26,24 @@ if (!dir.exists(output.path)) dir.create(output.path, recursive = TRUE)
 
 
 # Inputs ####
-se  <- readRDS(here("output/1.07_dataprep_pdx_utsw_tg/tg_se.rds"))
-mat <- assays(se)[["log2tpm"]]
+meta <- readRDS(here("output/1.07_dataprep_pdx_utsw_tg/tg_meta.rds"))
+utsw <- read_csv(here("data/utsw_tg/Score_data_10262026.csv"), show_col_types = FALSE)
 
-null_params <- read.csv(here("output/3.01_score_ctps_bulk/CTP_null_params.csv"))
-
-
-# Raw CTP scores ####
-raw_scores <- CTPscorev2(CTP.marker.gene.list = ctp_weights, mat = mat)
+md.all <- meta %>% filter(PtID %in% PtID[type == "TG"])
+print(dplyr::count(md.all, type))
 
 
-# Z-normalize against bulk null ####
-mu  <- setNames(null_params$null_mean, null_params$ctp)[rownames(raw_scores)]
-sdv <- setNames(null_params$null_sd,   null_params$ctp)[rownames(raw_scores)]
-zscores <- (raw_scores - mu) / sdv
+# UTSW CTP scores, matched to sample_label ####
+utsw$sample_label <- md.all$sample_label[match(utsw$sampleID, md.all$Tumor_Sample_Barcode_rna)]
+utsw <- utsw %>% filter(!is.na(sample_label))
+stopifnot(setequal(utsw$sample_label, md.all$sample_label))
+zscores <- t(as.matrix(utsw[match(md.all$sample_label, utsw$sample_label), names(ctp_weights)]))
+colnames(zscores) <- md.all$sample_label
+cat("Samples scored:", ncol(zscores), "\n")
 
 
 # Save ####
-saveRDS(raw_scores, here(output.path, "pdx_raw_scores.rds"))
-saveRDS(zscores,    here(output.path, "pdx_zscores.rds"))
+saveRDS(zscores,             here(output.path, "pdx_zscores.rds"))
+saveRDS(ctp_util(zscores),   here(output.path, "pdx_util.rds"))
 
 sessionInfo()

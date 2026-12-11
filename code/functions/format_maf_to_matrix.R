@@ -12,8 +12,8 @@ annotate_no_call <- function(x, samples){
   to_add <-  samples[!samples %in% colnames(x)]
   if(length(to_add) >= 1){
     missing <- matrix(data = NA, nrow = nrow(x), ncol = length(to_add))
-    colnames(missing) = to_add
-    rownames(missing) = rownames(x)
+    colnames(missing) <- to_add
+    rownames(missing) <- rownames(x)
     output <- cbind(missing,x)
     output <- output[,samples]
   } else {
@@ -30,14 +30,14 @@ format_maf_to_matrix <- function(maf.df, sampleID = "Tumor_Sample_Barcode", gene
   
   # Recode mutation classifications 
   if(classifier == "Simple"){
-    classification_list = list(
+    classification_list <- list(
       "Frameshift" = c("Frame_Shift_Del", "Frame_Shift_Ins"),
       "Indel" = c("In_Frame_Del", "In_Frame_Ins"),
       "SNV" = c("Missense_Mutation", "Nonsense_Mutation","Nonstop_Mutation", "Translation Start Site"),
       "Splice Region" = c("Splice_Site", "Splice_Region"))
   } 
   if(classifier == "Detailed"){
-    classification_list = list(
+    classification_list <- list(
       "Frameshift" = c("Frame_Shift_Del", "Frame_Shift_Ins"),
       "In-frame Indel" = c("In_Frame_Del", "In_Frame_Ins"),
       "Missense" = "Missense_Mutation",
@@ -50,7 +50,7 @@ format_maf_to_matrix <- function(maf.df, sampleID = "Tumor_Sample_Barcode", gene
     if(is.null(custom.classifier)){
       stop("Must define classifiers if setting classifier to custom")
     }
-    classification_list = custom.classifier
+    classification_list <- custom.classifier
   }                            
   # Initialize a column for variant labels
   maf.df$variant <- NA

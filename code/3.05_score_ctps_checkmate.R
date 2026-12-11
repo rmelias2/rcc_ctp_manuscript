@@ -8,7 +8,7 @@
 #'      highlight: zenburn
 #' ---
 #'
-#' Score CheckMate samples on the 17 CTPs using `rC3TP::ctp_zscore` over
+#' Score CheckMate samples on the 17 CTPs using `rC3TP::run_ctp` over
 #' the ComBat-corrected log2(UQ-TPM) expression matrix. 
 
 library(SummarizedExperiment)
@@ -27,16 +27,13 @@ mat <- as.matrix(assays(se)[["bclog2tpm"]])
 
 
 # Score + per-cohort null + z-normalize (single call) ####
-raw_scores <- ctp_score(mat, weights = ctp_weights)
-zscores    <- ctp_zscore(mat, weights = ctp_weights, n_perm = 10, seed = 1)
-null_params <- attr(zscores, "null_params")
+output <- run_ctp(mat, weights = ctp_weights,
+                  alpha = 0.05, mode = "stringent",
+                  n_perm = 30, seed = 1, verbose = FALSE)
+zscores     <- output$CTPscores
 
 
 # Save ####
-saveRDS(raw_scores, here(output.path, "checkmate_raw_scores.rds"))
 saveRDS(zscores,    here(output.path, "checkmate_zscores.rds"))
-write.csv(null_params,
-          here(output.path, "checkmate_null_params.csv"),
-          row.names = FALSE)
 
 sessionInfo()

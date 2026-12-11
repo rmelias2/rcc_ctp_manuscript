@@ -8,18 +8,19 @@
 #'      highlight: zenburn
 #' ---
 
-#' #### RAW DATA SOURCES ####
-#' TRACERx Renal multi-region RNA-seq + per-sample mutation / sample 
-#' annotation tables for the joint genomic-transcriptomic analysis.
-#' (1) tx100_rna_2024/samplecounts.RDS: gene × sample raw count matrix.
-#' (2) tx100_rna_2024/sample_mutation_annotation.csv  — per-sample mutation + clinical annotation.
-#' (3) hg38_genelengths/hg38_gene_length.txt :UCSC hg38 gene lengths (used to convert counts to TPM via DGEobj.utils).
-#' 
-#' Source paper: Fernández-Sanromán et al., "Tracking Nongenetic
-#' Evolution from Primary to Metastatic ccRCC: TRACERx Renal,"
-#' Cancer Discov 15:OF1-OF23 (2025). PMID 39784160.
-#'  https://pubmed.ncbi.nlm.nih.gov/39784160/
-#'   doi: 10.1158/2159-8290.CD-24-0499
+#### RAW DATA SOURCES ####
+# TRACERx Renal multi-region RNA-seq + per-sample mutation / sample
+# annotation tables for the joint genomic-transcriptomic analysis.
+# - tx100_rna_2024/samplecounts.RDS — gene × sample raw count matrix.
+# - tx100_rna_2024/sample_mutation_annotation.csv — per-sample mutation +
+#   clinical annotation.
+# - hg38_genelengths/hg38_gene_length.txt — UCSC hg38 gene lengths (counts to
+#   TPM via DGEobj.utils).
+# Source paper: Fernández-Sanromán et al., "Tracking Nongenetic
+# Evolution from Primary to Metastatic ccRCC: TRACERx Renal,"
+# Cancer Discov 15:OF1-OF23 (2025). PMID 39784160.
+#   https://pubmed.ncbi.nlm.nih.gov/39784160/
+#   doi: 10.1158/2159-8290.CD-24-0499
 ##########################
 
 library(SummarizedExperiment)
@@ -32,7 +33,7 @@ output.path <- here("output/1.12_dataprep_bulk_TRACERx")
 if (!dir.exists(output.path)) dir.create(output.path, recursive = TRUE)
 
 
-# Counts + meta — verbatim port of the original 00.9_dataprep_TracerX.R ####
+# Counts + meta ####
 meta   <- read_csv(here("data/TracerXRenal/tx100_rna_2024/sample_mutation_annotation.csv"),
                    show_col_types = FALSE)
 counts <- read_rds(here("data/TracerXRenal/tx100_rna_2024/samplecounts.RDS"))
@@ -40,7 +41,7 @@ counts <- counts[, colnames(counts) != "K207-R4"]
 colnames(counts) <- str_replace(colnames(counts), "-", "_")
 
 
-# TPM via gene-length normalization (DGEobj.utils, matching original) ####
+# TPM via gene-length normalization (DGEobj.utils) ####
 transcript.lengths <- read_tsv(here("data/hg38_genelengths/hg38_gene_length.txt"),
                                show_col_types = FALSE)
 

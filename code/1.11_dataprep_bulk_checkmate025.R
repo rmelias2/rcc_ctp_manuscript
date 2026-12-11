@@ -9,15 +9,12 @@
 #' ---
 
 #### RAW DATA SOURCES ####
-#' Pooled CheckMate 009 + 010 + 025 cohorts (advanced ccRCC; nivolumab vs everolimus / nivolumab monotherapy).
-#' FILES:
-#' (1) - cm_bc_log2_uqn.csv 
-#'        — ComBat-corrected, batch-uniformized log2(upper-quartile-normalized TPM) gene × sample expression matrix.
-#' (2) cm_clinicogenomic.csv    
-#'      — per-sample clinical / demographic / response annotations + RNA / WES IDs.
-#'  (3)    - cm_maf.csv                 
-#'        — pooled MAF across all cohorts.
-#'  
+# Pooled CheckMate 009 + 010 + 025 cohorts (advanced ccRCC; nivolumab vs
+# everolimus / nivolumab monotherapy).
+# - cm_bc_log2_uqn.csv — ComBat-corrected log2(upper-quartile-normalized TPM)
+#   gene × sample expression matrix.
+# - cm_clinicogenomic.csv — per-sample clinical / demographic / response
+#   annotations + RNA / WES IDs.
 # Source paper: Braun et al., "Interplay of somatic alterations and
 # immune infiltration modulates response to PD-1 blockade in advanced
 # clear cell renal cell carcinoma," Nat Med 26:909-918 (2020).
@@ -57,10 +54,5 @@ se <- SummarizedExperiment(assays  = list(bclog2tpm = mat),
                            colData = rna.meta)
 write_rds(se, here(output.path, "checkmate_se.rds"))
 
-
-# WES MAF ####
-maf <- read_csv(here("data/braun_checkmate025/cm_maf.csv"),
-                show_col_types = FALSE)
-write_csv(maf, here(output.path, "checkmate_maf.csv"))
 
 sessionInfo()

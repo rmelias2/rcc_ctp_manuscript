@@ -8,14 +8,14 @@
 #'      highlight: zenburn
 #' ---
 #'
-#' For every tumor sample in the unified bulk RNA-seq SE, compute the full
+#' For every sample in the unified bulk RNA-seq SE, compute the full
 #' CTP scoring stack with `rC3TP::run_ctp` (stringent, alpha = 0.05,
-#' n_perm = 30, seed = 1):
-#'   - raw_scores   (CTP × sample) weighted marker-gene sums
-#'   - CTPscores    (CTP × sample, normalized to gene-wise permuted null)
+#' n_perm = 30, seed = 1), run separately for each dataset (TCGA, IM151,
+#' JR101) so each is normalized against its own null:
+#'   - CTPscores    (CTP × sample, normalized to the dataset's gene-wise permuted null)
 #'   - CTPutil      (CTP × sample, FDR-adjusted utilization calls)
 #'   - calls        (sample × {CTPmax, TS, Trajectory})
-#'   - null_params  (per-CTP null mean / SD / 3-SD cutoff)
+#'   - null_params  (per-dataset, per-CTP null mean / SD / 3-SD cutoff)
 
 
 library(SummarizedExperiment)
@@ -33,29 +33,38 @@ se <- readRDS(here("output/1.04_dataprep_bulk_unified_se/log2tpm_se_unified_topg
 rownames(se) <- rowData(se)$SYMBOL
 mat <- assays(se)[["log2tpm"]]
 
-# Marker-gene weights as defined in 2.03 (== rC3TP::ctp_weights)
-topgenes <- readRDS(here("output/2.03_define_ctps_marker_genes/ctp_topGenes.rds"))
 
-
-# Score: raw / z / utilization / calls in one seeded call ####
+# Score: z / utilization / calls, one seeded call per dataset ####
 # Stringent mode: CTPmax = "other" for samples with no FDR-utilized RCC CTP;
 # TS / Trajectory are NA in those samples.
-out <- run_ctp(mat, weights = topgenes,
-               n_perm = 30, seed = 1, alpha = 0.05,
-               mode = "stringent", verbose = FALSE)
+tcga  <- run_ctp(mat[, se$cohort == "TCGA"], weights = ctp_weights,
+                 n_perm = 30, seed = 1, alpha = 0.05,
+                 mode = "stringent", verbose = FALSE)
+im151 <- run_ctp(mat[, se$cohort == "IM151"], weights = ctp_weights,
+                 n_perm = 30, seed = 1, alpha = 0.05,
+                 mode = "stringent", verbose = FALSE)
+jr101 <- run_ctp(mat[, se$cohort == "JR101"], weights = ctp_weights,
+                 n_perm = 30, seed = 1, alpha = 0.05,
+                 mode = "stringent", verbose = FALSE)
+
+out <- list(
+  CTPscores   = cbind(tcga$CTPscores, im151$CTPscores, jr101$CTPscores)[, colnames(mat)],
+  CTPutil     = cbind(tcga$CTPutil, im151$CTPutil, jr101$CTPutil)[, colnames(mat)],
+  calls       = rbind(tcga$calls, im151$calls, jr101$calls),
+  null_params = bind_rows(TCGA = tcga$null_params, IM151 = im151$null_params,
+                          JR101 = jr101$null_params, .id = "dataset")
+)
+out$calls <- out$calls[match(colnames(mat), out$calls$sampleID), ]
+rownames(out$calls) <- out$calls$sampleID
 
 
 # Save ####
-# Drop the null_params attribute run_ctp attaches to the z-matrix so the
-# saved object stays a plain CTP × sample matrix (null params are saved
-# separately below, and re-used by 3.02 for PDX z-normalization).
 zscores <- out$CTPscores
 attr(zscores, "null_params") <- NULL
 
-saveRDS(out$raw_scores, here(output.path, "CTP_raw_scores.rds"))
 saveRDS(zscores,        here(output.path, "CTP_zscores.rds"))
 saveRDS(out$CTPutil,    here(output.path, "CTP_util.rds"))
 saveRDS(out$calls,      here(output.path, "CTP_calls.rds"))
-write.csv(out$null_params, here(output.path, "CTP_null_params.csv"), row.names = FALSE)
+write.csv(out$null_params, here(output.path, "CTP_null_params_by_dataset.csv"), row.names = FALSE)
 
 sessionInfo()

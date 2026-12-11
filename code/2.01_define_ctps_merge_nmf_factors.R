@@ -19,11 +19,10 @@
 library(here)
 library(tidyverse)
 
-source(here("code/functions/nmf_pull_components.R"))
-
 here::i_am("code/2.01_define_ctps_merge_nmf_factors.R")
 output.path <- here("output/2.01_define_ctps_merge_nmf_factors")
 if (!dir.exists(output.path)) dir.create(output.path, recursive = TRUE)
+source(here("code/functions/nmf_pull_components.R"))
 
 
 cohorts <- c("IM151", "TCGA", "JR101")

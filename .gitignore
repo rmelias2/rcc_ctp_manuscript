@@ -1,11 +1,13 @@
+# R / RStudio
 .Rproj.user
 .Rhistory
 .RData
 .Ruserdata
-.positai
 
+# OS
+.DS_Store
 
+# Not distributed
 data/
 output/
 manuscript/
-code/scratch/

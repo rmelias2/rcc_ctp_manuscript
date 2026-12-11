@@ -41,11 +41,9 @@ base_dir <- here("data/salgia_sarcVisium_2025/Visium")
 samples  <- list.files(base_dir)
 
 
-# Per-sample loader + LogNormalize (for CTP scoring) + SCTransform
-# (for embedding / clustering). 
-# low-abundance markers across spots and collapses the permuted-null
-# distribution; keep both assays on the object so downstream scripts
-# can pick the right one. ####
+# Per-sample loader ####
+# LogNormalize is the input for CTP scoring; SCTransform is used for the
+# embedding. Both assays are kept on the object.
 set.seed(1)
 load_and_filter <- function(sample) {
   sobj <- Load10X_Spatial(data.dir = file.path(base_dir, sample))

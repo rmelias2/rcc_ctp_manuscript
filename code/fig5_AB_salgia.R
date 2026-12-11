@@ -1,5 +1,5 @@
 #' ---
-#' title: Figure 5A/B — Salgia Visium TS distribution + R2/R4 spatial scatter
+#' title: Figure 5A-C — Salgia Visium TS distribution, R2/R4 spatial scatter, spatial cases
 #' author: Roy Elias
 #' date: 2025-05-01
 #' output:
@@ -14,6 +14,7 @@
 #' Panel B: R2 vs R4 z-score scatter across all spots, color-coded by
 #' joint utilization (X On / Y On / Both On / Off), Fisher's exact test
 #' OR + p-value annotated.
+#' Panel C: cases 7449 / 4348 / 4352 x (H&E / Region / TS / Trajectory).
 #'
 
 library(Seurat)
@@ -21,9 +22,11 @@ library(here)
 library(tidyverse)
 library(scales)
 library(broom)
+library(patchwork)
+library(ComplexHeatmap)
 
 here::i_am("code/fig5_AB_salgia.R")
-output.path <- here("output/fig5_AB_salgia")
+output.path <- here("output/fig5/fig5_AB_salgia")
 if (!dir.exists(output.path)) dir.create(output.path, recursive = TRUE)
 
 
@@ -72,9 +75,11 @@ g_A <- ggplot(plot_counts, aes(x = region, y = frac, fill = TS)) +
             vjust = -0.4, size = pt_to_mm) +
   scale_fill_manual(values = ts_cols) +
   scale_y_continuous(labels = scales::percent_format(accuracy = 1),
-                     expand = expansion(mult = c(0, 0.08))) +
-  labs(subtitle = p_val_label, x = NULL,
-       y = "Fraction of spots", fill = "TS") +
+                     breaks = seq(0, 1, 0.25), limits = c(0, 1.36),
+                     expand = expansion(mult = c(0, 0))) +
+  annotate("text", x = 1.5, y = 1.3, label = p_val_label, size = pt_to_mm) +
+  guides(fill = guide_legend(nrow = 2)) +
+  labs(x = NULL, y = "Fraction of spots", fill = NULL) +
   theme_classic(base_size = 8) +
   theme(axis.text       = element_text(size = 8, color = "black"),
         axis.title      = element_text(size = 8),
@@ -83,12 +88,13 @@ g_A <- ggplot(plot_counts, aes(x = region, y = frac, fill = TS)) +
         legend.title    = element_text(size = 8),
         legend.text     = element_text(size = 8),
         legend.key.size = unit(3, "mm"),
+        legend.position = "bottom",
         panel.grid      = element_blank(),
         plot.margin     = margin(2, 2, 2, 2),
-        text            = element_text(family = "sans", size = 8))
+        text            = element_text(family = "Arial", size = 8))
 
 ggsave(here(output.path, "Aggregated_TS_Sarc_Early_Callout.pdf"),
-       plot = g_A, width = 3.2, height = 2)
+       plot = g_A, width = 3.2, height = 2, device = cairo_pdf)
 
 
 # Panel B — R2 vs R4 scatter + Fisher OR ####
@@ -112,8 +118,8 @@ generate_scatter <- function(meta, x_col, y_col, threshold = 2.5) {
     error = function(e) NULL)
 
   stats_label <- if (!is.null(fisher_res)) {
-    paste0("OR: ", format(fisher_res$estimate, digits = 2, nsmall = 1), "\n",
-           "p: ", format.pval(fisher_res$p.value, digits = 2, eps = 0.001))
+    paste0("OR = ", format(fisher_res$estimate, digits = 2, nsmall = 1), "\n",
+           "p = ", signif(fisher_res$p.value, 2))
   } else "Stats Error"
 
   plot_colors <- c("Off" = "gray85", "X On" = "#377eb8",
@@ -123,20 +129,22 @@ generate_scatter <- function(meta, x_col, y_col, threshold = 2.5) {
     geom_point(data = df_long %>% arrange(Group), alpha = 0.6, size = 0.5) +
     geom_vline(xintercept = threshold, linetype = "dashed", color = "gray40", linewidth = 0.3) +
     geom_hline(yintercept = threshold, linetype = "dashed", color = "gray40", linewidth = 0.3) +
-    labs(x = x_col, y = y_col) +
-    scale_color_manual(values = plot_colors) +
+    labs(x = paste(x_col, "CTPscore"), y = paste(y_col, "CTPscore"), color = NULL) +
+    scale_color_manual(values = plot_colors, labels = c("Off" = "Neither", "X On" = paste(x_col, "only"), "Y On" = paste(y_col, "only"), "Both On" = "Both"),
+                       guide = guide_legend(nrow = 2, override.aes = list(size = 2, alpha = 1))) +
     scale_x_continuous(breaks = pretty_breaks(n = 3)) +
     scale_y_continuous(breaks = pretty_breaks(n = 3)) +
-    annotate("label",
+    annotate("text",
              x = max(df_long$X_val, na.rm = TRUE) * 0.98,
              y = max(df_long$Y_val, na.rm = TRUE) * 0.98,
-             label = stats_label, hjust = 1, vjust = 1, size = 3,
-             fill = alpha("white", 0.8), label.size = NA,
-             label.padding = unit(0.15, "lines")) +
+             label = stats_label, hjust = 1, vjust = 1, size = 8 / .pt) +
     theme_minimal(base_size = 8) +
-    theme(legend.position = "none",
-          axis.title      = element_text(size = 8, face = "bold"),
-          axis.text       = element_text(size = 7),
+    theme(legend.position = "bottom",
+          text            = element_text(family = "Arial", size = 8),
+          legend.key.size = unit(3, "mm"),
+          legend.text     = element_text(size = 8),
+          axis.title      = element_text(size = 8),
+          axis.text       = element_text(size = 8, color = "black"),
           panel.grid      = element_blank(),
           panel.border    = element_rect(color = "black", fill = NA, linewidth = 0.3),
           plot.margin     = unit(c(0, 0, 0, 0), "cm"))
@@ -146,6 +154,33 @@ g_B <- generate_scatter(as.data.frame(seurat_obj@meta.data),
                         x_col = "R2", y_col = "R4", threshold = 2.5)
 
 ggsave(here(output.path, "R2vsR4.pdf"),
-       plot = g_B, width = 2, height = 2, dpi = 500, bg = "white")
+       plot = g_B, width = 2, height = 2, dpi = 500, bg = "white", device = cairo_pdf)
+
+
+# Panel C — spatial cases ####
+ts_cols   <- c("Early" = "darkgreen", "Intermediate" = "orange", "Late" = "red")
+traj_cols <- c("PBRM1-like" = "brown", "BAP1-like" = "blue")
+region_cols <- c(CC = "royalblue3", Sarc = "brown3", Mixed = "orchid", Stroma = "gray70", Necrosis = "black")
+bg <- c(Stroma = "gray70", Necrosis = "black", Mixed = "orchid")
+cases <- c(case7449 = 1.8, case4348 = 5, case4352 = 4) * 0.55
+cell <- function(img, what) {
+  g <- switch(what,
+    HE         = SpatialDimPlot(seurat_obj, images = img, pt.size.factor = 0, crop = TRUE),
+    Region     = SpatialDimPlot(seurat_obj, images = img, group.by = "region", cols = region_cols, crop = TRUE, pt.size.factor = cases[[img]], image.alpha = 0),
+    TS         = SpatialDimPlot(seurat_obj, images = img, group.by = "TS", cols = c(ts_cols, bg), crop = TRUE, pt.size.factor = cases[[img]], image.alpha = 0, stroke = NA),
+    Trajectory = SpatialDimPlot(seurat_obj, images = img, group.by = "Trajectory", cols = c(traj_cols, bg), crop = TRUE, pt.size.factor = cases[[img]], image.alpha = 0, stroke = NA))
+  g + theme_void() + theme(legend.position = "none", plot.margin = margin(1, 1, 1, 1))
+}
+lab <- function(s, rot = 90) ggplot() + annotate("text", 0, 0, label = s, angle = rot, size = pt_to_mm, family = "Arial") + theme_void()
+rows <- c(HE = "H&E", Region = "Region", TS = "TS", Trajectory = "Trajectory")
+c.list <- c(list(plot_spacer()), map(names(cases), ~ lab(sub("case", "Case ", .x), 0)))
+for (r in names(rows)) c.list <- c(c.list, list(lab(rows[[r]])), map(names(cases), ~ cell(.x, r)))
+g_C <- ggrastr::rasterise(wrap_plots(c.list, ncol = length(cases) + 1, widths = c(0.12, rep(1, length(cases))), heights = c(0.12, 1, 1, 1, 1)), dpi = 300)
+lp <- list(title_gp = gpar(fontsize = 8, fontfamily = "Arial"), labels_gp = gpar(fontsize = 8, fontfamily = "Arial"))
+pk <- function(v, ttl) do.call(Legend, c(list(labels = names(v), title = ttl, legend_gp = gpar(fill = v)), lp))
+g_C.leg <- grid.grabExpr(draw(packLegend(pk(region_cols, "Region"), pk(ts_cols, "Transcriptomic stage"), pk(traj_cols, "Trajectory"),
+  row_gap = unit(5, "mm")), x = unit(0, "npc"), just = "left"))
+
+saveRDS(list(A = g_A, B = g_B, C = patchworkGrob(g_C), C.leg = g_C.leg), here(output.path, "Fig5ABC_panels.rds"))
 
 sessionInfo()

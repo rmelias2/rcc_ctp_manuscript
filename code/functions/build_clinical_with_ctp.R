@@ -12,12 +12,12 @@ build_clinical_with_ctp <- function(meta_path,
   util  <- readRDS(util_path)
   calls <- as_tibble(readRDS(calls_path))
 
-  util_df <- as.data.frame(t(util)) |>
+  util_df <- as.data.frame(t(util)) %>%
     tibble::rownames_to_column("sampleID")
 
-  out <- meta |>
-    dplyr::left_join(util_df, by = "sampleID") |>
-    dplyr::left_join(calls,   by = "sampleID") |>
+  out <- meta %>%
+    dplyr::left_join(util_df, by = "sampleID") %>%
+    dplyr::left_join(calls,   by = "sampleID") %>%
     dplyr::mutate(
       TS         = dplyr::if_else(is.na(TS), "Other", TS),
       TS         = factor(TS, levels = c("Early", "Intermediate", "Late", "Other")),
@@ -33,7 +33,7 @@ build_clinical_with_ctp <- function(meta_path,
         .pbrm1_alt                  ~ "PBRM1",
         TRUE                        ~ "WT"),
       BAP1_PBRM1 = factor(BAP1_PBRM1, levels = c("WT", "PBRM1", "BAP1", "DM"))
-    ) |>
+    ) %>%
     dplyr::select(-.bap1_alt, -.pbrm1_alt, -.has_mut)
 
   out

@@ -21,7 +21,7 @@ library(circlize)
 source(here("code/functions/heatmap_cluster.R"))
 
 here::i_am("code/figS1B_NMF_consensus_heatmaps.R")
-output.path <- here("output/figS1B_NMF_consensus_heatmaps")
+output.path <- here("output/figS1/figS1B_NMF_consensus_heatmaps")
 if (!dir.exists(output.path)) dir.create(output.path, recursive = TRUE)
 
 
@@ -57,24 +57,26 @@ draw_corr_heatmap <- function(mp, out_pdf) {
                show_row_names  = FALSE, show_row_dend = FALSE,
                use_raster      = TRUE,  raster_quality = 10)
 
-  ds_legend <- Legend(labels = c("JR101", "IM151", "TCGA"),
+  ds_legend <- Legend(labels = c("IM151", "TCGA", "JR101"),
                       title = "Dataset",
                       legend_gp   = gpar(fill = ds_cols),
                       border      = "black",
                       grid_height = unit(2, "mm"),
                       grid_width  = unit(2, "mm"),
                       title_gp    = gpar(fontsize = 8),
-                      labels_gp   = gpar(fontsize = 6),
+                      labels_gp   = gpar(fontsize = 8),
                       ncol = 1)
 
-  pdf(here(output.path, out_pdf), width = 2.5, height = 2)
+  cairo_pdf(here(output.path, out_pdf), width = 2.5, height = 2, family = "Arial")
   draw(h, annotation_legend_list = list(ds_legend))
   dev.off()
+  grid.grabExpr(draw(h, annotation_legend_list = list(ds_legend)), width = 3.6, height = 1.95)
 }
 
 
 # Real and permuted ####
-draw_corr_heatmap(MP,      "heatmap_real.pdf")
-draw_corr_heatmap(rand_MP, "heatmap_rand.pdf")
+g.real <- draw_corr_heatmap(MP,      "heatmap_real.pdf")
+g.rand <- draw_corr_heatmap(rand_MP, "heatmap_rand.pdf")
+saveRDS(list(real = g.real, rand = g.rand), here(output.path, "FigS1B_panels.rds"))
 
 sessionInfo()

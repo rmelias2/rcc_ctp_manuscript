@@ -1,5 +1,5 @@
 #' ---
-#' title: Figure S11/S12 — Per-tumor spatial CTP score grid + Histology/Region/TS/Trajectory grid (Salgia Visium)
+#' title: Figure S11/S12 — Salgia Visium per-case spatial panels
 #' author: Roy Elias
 #' date: 2025-05-01
 #' output:
@@ -8,12 +8,12 @@
 #'      highlight: zenburn
 #' ---
 #'
-#' Figure S11 — `Tumor_CTP_Grid.pdf`: 8 tumor-section columns ×
-#' (H&E + Region + 5 R/MP-Prolif CTPs) rows. CTP rows show per-spot
-#' z-score, blue→yellow→red Spectral, range [-1, 5].
-#' Figure S12 — `Final_Histology_Region_Traj_Grid.pdf` (used to derive
-#' Fig 5C): 4-row grid (H&E / Region / TS / Trajectory)
-#' across the 8 cases.
+#' Figure S11 — A: 8 cases x (H&E / Region / TS / Trajectory); B: trajectory
+#' fraction per case; C: TS in CC vs Sarc per case (chi-square); D: pairwise
+#' utilization scatter matrix for R1, R2, R4, R3, MP-Prolif (Fisher OR).
+#' Figure S12 — 8 cases x (H&E / Region / R1 / R2 / R4 / R3 / MP-Prolif)
+#' CTPscores on the paper heatmap scale (blue-black-yellow, -4 to 4).
+#' Panels are assembled in figS11.R and figS12.R.
 #'
 
 
@@ -25,9 +25,11 @@ library(patchwork)
 library(grid)
 library(scales)
 library(RColorBrewer)
+library(ComplexHeatmap)
+library(broom)
 
 here::i_am("code/figS11S12_salgia_tumor_grid.R")
-output.path <- here("output/figS11S12_salgia_tumor_grid")
+output.path <- here("output/figS11/figS11S12_salgia_tumor_grid")
 if (!dir.exists(output.path)) dir.create(output.path, recursive = TRUE)
 
 
@@ -49,167 +51,45 @@ img_label <- function(img) {
 }
 
 
-# Tumor CTP grid (Panel S11A) ####
-make_row <- function(ctp, show_patient_titles = FALSE, legend_host_img = NULL) {
-  lab_plot <- ggplot() +
-    annotate("text", x = 0.5, y = 0.5, label = ctp, angle = 90,
-             size = 4.2, fontface = "bold") + theme_void()
-
-  row_plots <- lapply(imgs, function(img) {
-    title_txt <- if (show_patient_titles) img_label(img) else NULL
-    is_legend_host <- !is.null(legend_host_img) && identical(img, legend_host_img)
-    SpatialFeaturePlot(seurat_obj, images = img, features = ctp,
-                       pt.size.factor = get_pt(img), crop = TRUE) +
-      scale_fill_gradientn(
-        colours = rev(brewer.pal(n = 11, name = "Spectral")),
-        values  = scales::rescale(c(-1, 0, 5)),
-        limits  = c(-1, 5), oob = scales::squish) +
-      ggtitle(title_txt) +
-      theme(plot.title      = element_text(size = 10, hjust = 0.5),
-            plot.margin     = margin(2, 2, 2, 2),
-            legend.position = if (is_legend_host) "top" else "none",
-            legend.title    = element_blank(),
-            legend.text     = element_text(size = 7)) +
-      guides(fill = guide_colorbar(barheight = unit(3, "mm"),
-                                   barwidth  = unit(22, "mm"),
-                                   ticks = FALSE))
-  })
-
-  strip <- wrap_plots(row_plots, ncol = length(imgs))
-  wrap_plots(lab_plot, strip, ncol = 2, widths = c(0.06, 1))
+# Shared styling + grid helpers ####
+pt8 <- 8 / .pt
+th <- theme_classic(base_size = 8) +
+  theme(text = element_text(family = "Arial", size = 8), axis.text = element_text(size = 8, color = "black"),
+        axis.title = element_text(size = 8), legend.text = element_text(size = 8), legend.title = element_text(size = 8),
+        strip.background = element_blank(), strip.text = element_text(size = 8), legend.key.size = unit(3, "mm"),
+        plot.margin = margin(2, 2, 2, 2))
+ts_cols     <- c("Early" = "darkgreen", "Intermediate" = "orange", "Late" = "red")
+traj_cols   <- c("PBRM1-like" = "brown", "BAP1-like" = "blue")
+region_cols <- c(CC = "royalblue3", Sarc = "brown3", Mixed = "orchid", Stroma = "gray70", Necrosis = "black")
+bg <- c(Other = "gray70", Stroma = "gray70", Necrosis = "black", Mixed = "orchid")
+case_lab <- function(img) sub("case", "Case ", img)
+lab <- function(s, rot = 90) ggplot() + annotate("text", 0, 0, label = s, angle = rot, size = pt8, family = "Arial") + theme_void()
+lp <- list(title_gp = gpar(fontsize = 8, fontfamily = "Arial"), labels_gp = gpar(fontsize = 8, fontfamily = "Arial"))
+pk <- function(v, ttl) do.call(Legend, c(list(labels = names(v), title = ttl, legend_gp = gpar(fill = v)), lp))
+grid_of <- function(rows, cell) {
+  l <- c(list(plot_spacer()), map(imgs, ~ lab(case_lab(.x), 0)))
+  for (r in names(rows)) l <- c(l, list(lab(rows[[r]])), map(imgs, ~ cell(.x, r)))
+  wrap_plots(l, ncol = length(imgs) + 1, widths = c(0.18, rep(1, length(imgs))), heights = c(0.18, rep(1, length(rows))))
+}
+spot_cell <- function(img, what, sz = 1) {
+  g <- switch(what,
+    HE         = SpatialDimPlot(seurat_obj, images = img, pt.size.factor = 0, crop = TRUE),
+    Region     = SpatialDimPlot(seurat_obj, images = img, group.by = "region", cols = region_cols, crop = TRUE, pt.size.factor = get_pt(img) * sz, image.alpha = 0),
+    TS         = SpatialDimPlot(seurat_obj, images = img, group.by = "TS", cols = c(ts_cols, bg), crop = TRUE, pt.size.factor = get_pt(img) * sz, image.alpha = 0, stroke = NA),
+    Trajectory = SpatialDimPlot(seurat_obj, images = img, group.by = "Trajectory", cols = c(traj_cols, bg), crop = TRUE, pt.size.factor = get_pt(img) * sz, image.alpha = 0, stroke = NA),
+    SpatialFeaturePlot(seurat_obj, images = img, features = what, pt.size.factor = get_pt(img) * sz, crop = TRUE, image.alpha = 0) +
+      scale_fill_gradientn(colours = c("blue", "black", "yellow"), limits = c(-4, 4), oob = squish))
+  ggrastr::rasterise(g + theme_void() + theme(legend.position = "none", plot.margin = margin(1, 1, 1, 1)), dpi = 300)
 }
 
-ctp_order <- c("R1", "R2", "R4", "R3", "MP-Prolif")
-rows <- lapply(seq_along(ctp_order), function(i) {
-  make_row(ctp = ctp_order[i],
-           show_patient_titles = (i == 1),
-           legend_host_img     = if (i == 1) imgs[1] else NULL)
-})
-grid_rows <- wrap_plots(rows, ncol = 1)
+
+# Figure S11A — H&E / Region / TS / Trajectory grid ####
+s11.A <- grid_of(c(HE = "H&E", Region = "Region", TS = "TS", Trajectory = "Trajectory"), function(img, r) spot_cell(img, r, sz = 0.55))
+s11.A.leg <- grid.grabExpr(draw(packLegend(pk(region_cols, "Region"), pk(c(ts_cols, bg[c("Stroma", "Necrosis")]), "Transcriptomic stage"),
+  pk(c(traj_cols, bg[c("Stroma", "Necrosis")]), "Trajectory"), row_gap = unit(4, "mm")), x = unit(0, "npc"), just = "left"))
 
 
-# Histology + Region top strips ####
-label_width <- 0.06
-
-just_image_plot <- function(img) {
-  SpatialDimPlot(seurat_obj, images = img, pt.size.factor = 0, crop = TRUE) +
-    ggtitle(img_label(img)) + theme_void() +
-    theme(plot.title = element_text(size = 10, hjust = 0.5),
-          plot.margin = margin(2, 2, 2, 2), legend.position = "none")
-}
-
-top_strip_core   <- wrap_plots(lapply(imgs, just_image_plot), ncol = length(imgs))
-top_left_spacer  <- ggplot() + theme_void()
-top_row          <- top_left_spacer + top_strip_core +
-  plot_layout(widths = c(label_width, 1))
-
-region_cols <- c("Stroma" = "gray70", "Sarc" = "brown3",
-                 "CC" = "royalblue3", "Necrosis" = "black", "Mixed" = "orchid")
-
-region_plot <- function(img) {
-  SpatialDimPlot(seurat_obj, images = img, group.by = "region",
-                 cols = region_cols, crop = TRUE,
-                 pt.size.factor = get_pt(img), image.alpha = 0) +
-    theme_void() +
-    theme(plot.margin = margin(2, 2, 2, 2), legend.position = "none")
-}
-
-region_strip_core  <- wrap_plots(lapply(imgs, region_plot), ncol = length(imgs))
-region_left_spacer <- ggplot() + theme_void()
-region_row         <- region_left_spacer + region_strip_core +
-  plot_layout(widths = c(label_width, 1))
-
-
-# Assemble + save Tumor_CTP_Grid ####
-final_plot <- top_row / region_row / grid_rows +
-  plot_layout(heights = c(1, 1, length(ctp_order)))
-
-col_w <- 2.6; row_h <- 2.6
-W <- col_w * length(imgs)
-H <- row_h * (length(ctp_order) + 2)
-
-grDevices::pdf(here(output.path, "Tumor_CTP_Grid.pdf"),
-               width = W, height = H, useDingbats = FALSE)
-print(final_plot); dev.off()
-ggsave(here(output.path, "Tumor_CTP_Grid.png"),
-       final_plot, width = W, height = H, units = "in", dpi = 300)
-
-
-# Final Histology / Region / TS / Trajectory grid (Fig 5C source) ####
-actual_imgs <- names(seurat_obj@images)
-
-tes_cols <- c("Early" = "darkgreen", "Intermediate" = "orange", "Late" = "red",
-              "Other" = "gray70", "Stroma" = "gray90",
-              "Necrosis" = "black", "Mixed" = "orchid")
-traj_cols <- c("BAP1-like" = "blue", "PBRM1-like" = "brown",
-               "Other" = "gray70", "Stroma" = "gray90",
-               "Necrosis" = "black", "Mixed" = "orchid")
-
-# Histology strip
-top_strip <- wrap_plots(lapply(actual_imgs, function(img) {
-  SpatialDimPlot(seurat_obj, images = img, pt.size.factor = 0, crop = TRUE) +
-    ggtitle(img) + theme_void() +
-    theme(plot.title = element_text(size = 10, hjust = 0.5, face = "bold"),
-          plot.margin = margin(2, 2, 2, 2), legend.position = "none")
-}), ncol = length(actual_imgs))
-top_row <- ggplot() + theme_void() + top_strip +
-  plot_layout(widths = c(label_width, 1))
-
-# Region strip
-region_strip <- wrap_plots(lapply(actual_imgs, function(img) {
-  SpatialDimPlot(seurat_obj, images = img, group.by = "region",
-                 cols = region_cols, crop = TRUE,
-                 pt.size.factor = get_pt(img), image.alpha = 0) +
-    theme_void() +
-    theme(plot.margin = margin(2, 2, 2, 2), legend.position = "none")
-}), ncol = length(actual_imgs))
-region_spacer <- ggplot() +
-  annotate("text", x = 0.5, y = 0.5, label = "Region",
-           angle = 90, size = 4.2, fontface = "bold") + theme_void()
-region_row <- region_spacer + region_strip + plot_layout(widths = c(label_width, 1))
-
-# Trajectory strip
-traj_strip <- wrap_plots(lapply(actual_imgs, function(img) {
-  SpatialDimPlot(seurat_obj, images = img, group.by = "Trajectory",
-                 cols = traj_cols, crop = TRUE,
-                 pt.size.factor = get_pt(img), image.alpha = 0.5, stroke = NA) +
-    theme_void() +
-    theme(plot.margin = margin(2, 2, 2, 2), legend.position = "none")
-}), ncol = length(actual_imgs))
-traj_spacer <- ggplot() +
-  annotate("text", x = 0.5, y = 0.5, label = "Trajectory",
-           angle = 90, size = 4.2, fontface = "bold") + theme_void()
-traj_row <- traj_spacer + traj_strip + plot_layout(widths = c(label_width, 1))
-
-# TS strip
-tes_strip <- wrap_plots(lapply(actual_imgs, function(img) {
-  SpatialDimPlot(seurat_obj, images = img, group.by = "TS",
-                 cols = tes_cols, crop = TRUE,
-                 pt.size.factor = get_pt(img), image.alpha = 0.5, stroke = NA) +
-    theme_void() +
-    theme(plot.margin = margin(2, 2, 2, 2), legend.position = "none")
-}), ncol = length(actual_imgs))
-tes_spacer <- ggplot() +
-  annotate("text", x = 0.5, y = 0.5, label = "TS",
-           angle = 90, size = 4.2, fontface = "bold") + theme_void()
-tes_row <- tes_spacer + tes_strip + plot_layout(widths = c(label_width, 1))
-
-final_summary_plot <- top_row / region_row / tes_row / traj_row +
-  plot_layout(heights = c(1, 1, 1, 1))
-
-W <- 2.6 * length(actual_imgs)
-H <- 2.6 * 4
-ggsave(here(output.path, "Final_Histology_Region_Traj_Grid.png"),
-       final_summary_plot, width = W, height = H, dpi = 300)
-grDevices::pdf(here(output.path, "Final_Histology_Region_Traj_Grid.pdf"),
-               width = W, height = H, useDingbats = FALSE)
-print(final_summary_plot); dev.off()
-
-
-# Panel — Trajectory % per case, sorted by PBRM1-like fraction ####
-
-library(broom)
-
+# Figure S11B — Trajectory fraction per case, sorted by PBRM1-like fraction ####
 traj_summary <- seurat_obj@meta.data %>%
   filter(region %in% c("CC", "Sarc"),
          Trajectory %in% c("BAP1-like", "PBRM1-like", "Other"),
@@ -225,27 +105,15 @@ case_order <- traj_summary %>%
   arrange(proportion) %>%
   pull(case_id)
 
-traj_summary <- traj_summary %>%
-  mutate(case_id = factor(case_id, levels = case_order))
-
-traj_cols_bar <- c("BAP1-like" = "blue", "PBRM1-like" = "brown", "Other" = "gray90")
-
-traj_case_plot <- ggplot(traj_summary, aes(x = case_id, y = proportion, fill = Trajectory)) +
-  geom_bar(stat = "identity", position = "stack", width = 0.75) +
-  scale_fill_manual(values = traj_cols_bar) +
-  scale_y_continuous(labels = scales::percent, expand = c(0, 0)) +
-  theme_minimal(base_size = 10) +
-  theme(panel.grid.major.x = element_blank(),
-        axis.text.x        = element_text(angle = 45, hjust = 1, face = "bold"),
-        legend.position    = "bottom",
-        axis.title.x       = element_blank()) +
-  labs(y = "Percentage of Spots", fill = "Trajectory")
-
-ggsave(here(output.path, "Trajectory_Distribution_by_PBRM1_Fraction.pdf"),
-       plot = traj_case_plot, width = 3, height = 2)
+s11.B <- ggplot(mutate(traj_summary, case_id = factor(case_id, levels = case_order)), aes(case_id, proportion, fill = Trajectory)) +
+  geom_col(width = 0.75, color = "black", linewidth = 0.2) +
+  scale_fill_manual(values = c(traj_cols, Other = "gray90"), name = NULL) +
+  scale_x_discrete(labels = case_lab) + scale_y_continuous(labels = percent, expand = c(0, 0)) +
+  labs(x = NULL, y = "Fraction of spots") + th +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1), legend.position = "bottom")
 
 
-# Panel — TS by region (CC vs Sarc) per case, faceted with chi-square ####
+# Figure S11C — TS by region (CC vs Sarc) per case, chi-square ####
 stats_data <- seurat_obj@meta.data %>%
   filter(region %in% c("CC", "Sarc"),
          TS %in% c("Early", "Intermediate", "Late"),
@@ -265,6 +133,8 @@ chi_symbols <- stats_data %>%
                             p.value < 0.01  ~ "**",
                             p.value < 0.05  ~ "*",
                             TRUE            ~ "ns"))
+print(dplyr::select(chi_symbols, case_id, p.value, symbol))
+write_csv(dplyr::select(chi_symbols, case_id, p.value), here(output.path, "figS11C_chisq_by_case.csv"))
 
 plot_data <- stats_data %>%
   group_by(case_id, region, TS) %>%
@@ -273,109 +143,75 @@ plot_data <- stats_data %>%
   mutate(proportion = n / sum(n)) %>%
   ungroup()
 
-ts_cols_bar <- c("Early" = "darkgreen", "Intermediate" = "orange", "Late" = "red")
-
-tes_barplot <- ggplot(plot_data, aes(x = region, y = proportion, fill = TS)) +
-  geom_bar(stat = "identity", position = "stack", width = 0.7) +
-  geom_text(data = chi_symbols,
-            aes(x = 1.5, y = 1.05, label = symbol),
-            inherit.aes = FALSE, size = 5, fontface = "bold") +
-  facet_wrap(~ case_id, ncol = 4) +
-  scale_fill_manual(values = ts_cols_bar) +
-  scale_y_continuous(labels = scales::percent, limits = c(0, 1.1)) +
-  theme_minimal(base_size = 10) +
-  theme(panel.grid.major.x = element_blank(),
-        strip.text         = element_text(face = "bold"),
-        axis.title.x       = element_blank(),
-        legend.position    = "bottom") +
-  labs(y = "Percentage of Spots", fill = "Evolutionary Stage")
-
-ggsave(here(output.path, "TS_distribution_faceted_barplots.pdf"),
-       plot = tes_barplot, width = 3, height = 3)
+s11.C <- ggplot(plot_data, aes(region, proportion, fill = TS)) +
+  geom_col(width = 0.7, color = "black", linewidth = 0.2) +
+  geom_text(data = chi_symbols, aes(x = 1.5, y = 1.08, label = symbol), inherit.aes = FALSE, size = pt8, family = "Arial") +
+  facet_wrap(~ case_id, nrow = 2, labeller = as_labeller(case_lab)) +
+  scale_fill_manual(values = ts_cols, name = NULL, breaks = names(ts_cols)) +
+  scale_y_continuous(labels = percent, limits = c(0, 1.15), breaks = seq(0, 1, 0.5), expand = c(0, 0)) +
+  labs(x = NULL, y = "Fraction of spots") + th + theme(legend.position = "bottom")
 
 
-# Panel — Pairwise OR scatter grid (R1, R2, R3, R4, MP-Prolif) ####
+# Figure S11D — Pairwise utilization scatter matrix (R1, R2, R4, R3, MP-Prolif) ####
 meta <- as.data.frame(seurat_obj@meta.data)
-ctps_of_interest <- c("R1", "R2", "R3", "R4", "MP-Prolif")
+ctps_of_interest <- c("R1", "R2", "R4", "R3", "MP-Prolif")
+util_cols <- c(Neither = "gray85", "x-axis CTP only" = "#377eb8", "y-axis CTP only" = "#e41a1c", Both = "#984ea3")
 
 generate_subplot <- function(data, x_col_name, y_col_name, threshold = 2.5) {
-  x_util_col <- paste0(x_col_name, "_util")
-  y_util_col <- paste0(y_col_name, "_util")
-
   df_long <- data %>%
-    dplyr::select(all_of(c(x_col_name, y_col_name, x_util_col, y_util_col))) %>%
-    dplyr::rename(X_val = all_of(x_col_name),  Y_val  = all_of(y_col_name),
-                  X_util = all_of(x_util_col), Y_util = all_of(y_util_col)) %>%
-    mutate(Group = case_when(X_util == 1 & Y_util == 1 ~ "Both On",
-                             X_util == 1 & Y_util == 0 ~ "X On",
-                             X_util == 0 & Y_util == 1 ~ "Y On",
-                             TRUE                      ~ "Off"),
-           Group = factor(Group, levels = c("Off", "X On", "Y On", "Both On")))
-
-  fisher_res <- tryCatch(
-    fisher.test(table(factor(df_long$X_util, levels = c(0, 1)),
-                      factor(df_long$Y_util, levels = c(0, 1)))),
-    error = function(e) NULL)
-
-  stats_label <- if (!is.null(fisher_res)) {
-    paste0("OR: ", format(fisher_res$estimate, digits = 2, nsmall = 1), "\n",
-           "p: ", format.pval(fisher_res$p.value, digits = 2, eps = 0.001))
-  } else "Stats Error"
-
-  plot_colors <- c("Off" = "gray85", "X On" = "#377eb8",
-                   "Y On" = "#e41a1c", "Both On" = "#984ea3")
-
-  ggplot(df_long, aes(x = X_val, y = Y_val, color = Group)) +
-    geom_point(data = df_long %>% arrange(Group), alpha = 0.6, size = 0.5) +
-    geom_vline(xintercept = threshold, linetype = "dashed", color = "gray40", linewidth = 0.3) +
-    geom_hline(yintercept = threshold, linetype = "dashed", color = "gray40", linewidth = 0.3) +
-    labs(x = x_col_name, y = y_col_name) +
-    scale_color_manual(values = plot_colors) +
-    scale_x_continuous(breaks = scales::pretty_breaks(n = 3)) +
-    scale_y_continuous(breaks = scales::pretty_breaks(n = 3)) +
-    annotate("label",
-             x = max(df_long$X_val, na.rm = TRUE) * 0.98,
-             y = max(df_long$Y_val, na.rm = TRUE) * 0.98,
-             label = stats_label, hjust = 1, vjust = 1, size = 3,
-             fill = alpha("white", 0.8), label.size = NA,
-             label.padding = unit(0.15, "lines")) +
-    theme_minimal(base_size = 8) +
-    theme(legend.position = "none",
-          axis.title      = element_text(size = 8, face = "bold"),
-          axis.text       = element_text(size = 7),
-          panel.grid      = element_blank(),
-          panel.border    = element_rect(color = "black", fill = NA, linewidth = 0.3),
-          plot.margin     = unit(c(0, 0, 0, 0), "cm"))
+    transmute(X_val = .data[[x_col_name]], Y_val = .data[[y_col_name]],
+              X_util = .data[[paste0(x_col_name, "_util")]], Y_util = .data[[paste0(y_col_name, "_util")]]) %>%
+    mutate(Group = case_when(X_util == 1 & Y_util == 1 ~ "Both",
+                             X_util == 1               ~ "x-axis CTP only",
+                             Y_util == 1               ~ "y-axis CTP only",
+                             TRUE                      ~ "Neither"),
+           Group = factor(Group, levels = names(util_cols))) %>%
+    arrange(Group)
+  fisher_res <- fisher.test(table(factor(df_long$X_util, levels = c(0, 1)), factor(df_long$Y_util, levels = c(0, 1))))
+  stats_label <- sprintf("OR = %.2g\np %s", fisher_res$estimate,
+                         if (fisher_res$p.value < 0.001) "< 0.001" else paste("=", signif(fisher_res$p.value, 2)))
+  ggplot(df_long, aes(X_val, Y_val, color = Group)) +
+    scattermore::geom_scattermore(pointsize = 2.6, alpha = 0.8, pixels = c(500, 500)) +
+    geom_vline(xintercept = threshold, linetype = "dashed", color = "gray40", linewidth = 0.25) +
+    geom_hline(yintercept = threshold, linetype = "dashed", color = "gray40", linewidth = 0.25) +
+    annotate("text", x = Inf, y = Inf, hjust = 1.05, vjust = 1.2, size = pt8, family = "Arial", lineheight = 0.9, label = stats_label) +
+    scale_color_manual(values = util_cols, guide = "none") +
+    scale_x_continuous(breaks = pretty_breaks(3)) +
+    scale_y_continuous(breaks = pretty_breaks(3), expand = expansion(mult = c(0.05, 0.35))) +
+    labs(x = x_col_name, y = y_col_name) + th +
+    theme(panel.border = element_rect(fill = NA, linewidth = 0.3), axis.line = element_blank())
 }
 
 n_vars <- length(ctps_of_interest)
 matrix_plots <- list()
 for (row_idx in 2:n_vars) {
-  y_name <- ctps_of_interest[row_idx]
   for (col_idx in 1:(n_vars - 1)) {
-    x_name <- ctps_of_interest[col_idx]
     if (col_idx < row_idx) {
-      p <- generate_subplot(meta, x_col_name = x_name, y_col_name = y_name, threshold = 2.5)
-      if (row_idx < n_vars) {
-        p <- p + theme(axis.text.x = element_blank(), axis.title.x = element_blank())
-      }
-      if (col_idx > 1) {
-        p <- p + theme(axis.text.y = element_blank(), axis.title.y = element_blank())
-      }
+      p <- generate_subplot(meta, ctps_of_interest[col_idx], ctps_of_interest[row_idx])
+      if (row_idx < n_vars) p <- p + theme(axis.title.x = element_blank())
+      if (col_idx > 1)      p <- p + theme(axis.title.y = element_blank())
       matrix_plots[[length(matrix_plots) + 1]] <- p
     } else {
       matrix_plots[[length(matrix_plots) + 1]] <- plot_spacer()
     }
   }
 }
+d.leg <- ggpubr::as_ggplot(ggpubr::get_legend(
+  ggplot(tibble(g = factor(names(util_cols), names(util_cols))), aes(1, 1, color = g)) + geom_point(size = 2) +
+    scale_color_manual(values = util_cols, name = "Utilization") + th))
+s11.D <- (wrap_plots(matrix_plots, ncol = n_vars - 1) | d.leg) + plot_layout(widths = c(4.4, 1.1))
 
-grid_dim <- n_vars - 1
-final_design <- wrap_plots(matrix_plots, ncol = grid_dim, nrow = grid_dim,
-                           heights = 1, widths = 1)
 
-ggsave(here(output.path, "CTP_scatter_matrix.pdf"),
-       plot = final_design, width = 6, height = 6, dpi = 300, bg = "white")
-ggsave(here(output.path, "CTP_scatter_matrix.png"),
-       plot = final_design, width = 6, height = 6, dpi = 600, bg = "white")
+# Figure S12 — CTPscore grid ####
+s12 <- grid_of(c(HE = "H&E", Region = "Region", R1 = "R1", R2 = "R2", R4 = "R4", R3 = "R3", "MP-Prolif" = "MP-Prolif"), function(img, r) spot_cell(img, r, sz = 0.55))
+s12.leg <- grid.grabExpr(draw(packLegend(pk(region_cols, "Region"),
+  do.call(Legend, c(list(col_fun = circlize::colorRamp2(c(-4, 0, 4), c("blue", "black", "yellow")), title = "CTPscore",
+                         at = c(-4, 0, 4), legend_height = unit(18, "mm")), lp)), row_gap = unit(5, "mm")), x = unit(0, "npc"), just = "left"))
+
+
+# Save panels (grobs for spatial panels: plot objects would carry the Seurat object) ####
+saveRDS(list(A = patchworkGrob(s11.A), A.leg = s11.A.leg, B = s11.B, C = s11.C, D = patchworkGrob(s11.D)),
+        here(output.path, "FigS11_panels.rds"))
+saveRDS(list(grid = patchworkGrob(s12), leg = s12.leg), here(output.path, "FigS12_panels.rds"))
 
 sessionInfo()

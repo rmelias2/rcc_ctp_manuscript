@@ -11,8 +11,8 @@
 #' Restrict the unified bulk cohort to tumors that utilize at least one
 #' of R1-R4 (per CTP utilization calls), then run `destiny::DiffusionMap`
 #' on their CTP z-scores for {R1, R2, R3, R4, MP-Prolif} and compute
-#' diffusion pseudotime (DPT). Saves the per-sample DCs + pseudotime
-#' (used by Fig 4 trajectory panels and Fig S9 DC2/DC3 panel).
+#' diffusion pseudotime (DPT) from the first DPT tip (the R1 extreme).
+#' Saves the per-sample DCs + pseudotime (used by Fig 4 and Fig S8).
 
 library(SummarizedExperiment)
 library(here)
@@ -66,7 +66,7 @@ dm_df <- data.frame(
   DC3      = eigenvectors(dm)[, 3] * 100
 ) %>% cbind(as.data.frame(X))
 
-dm_df$DPT1 <- dpt$DPT1
+dm_df$DPT1 <- dpt$dpt
 
 
 # Save ####

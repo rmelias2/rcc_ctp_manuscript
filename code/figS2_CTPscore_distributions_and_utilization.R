@@ -8,9 +8,8 @@
 #'      highlight: zenburn
 #' ---
 #'
-#' Panel A: per-CTP density plot of real (per-cohort) z-scores overlaid
-#' with a freshly-permuted null (gene-wise shuffle, 10 reps, z-normalized
-#' against real null params).
+#' Panel A: histograms of R1 and MP-Prolif z-scores in each dataset, overlaid
+#' on the dataset's gene-wise permuted null (black).
 #' Panel B: side-by-side ComplexHeatmap of per-sample CTP z-scores and
 #' binary utilization calls (with a per-CTP fraction-utilized barplot).
 #' Panel C: histogram of N utilized CTPs per sample, with median/IQR.
@@ -21,15 +20,14 @@ library(tidyverse)
 library(ComplexHeatmap)
 library(circlize)
 library(scales)
-library(matrixStats)
-library(rC3TP)
 
 source(here("code/functions/heatmap_cluster.R"))
+source(here("code/functions/ctp_null_zscores.R"))
 
 set.seed(123)
 
 here::i_am("code/figS2_CTPscore_distributions_and_utilization.R")
-output.path <- here("output/figS2_CTPscore_distributions_and_utilization")
+output.path <- here("output/figS2/figS2_CTPscore_distributions_and_utilization")
 if (!dir.exists(output.path)) dir.create(output.path, recursive = TRUE)
 
 
@@ -41,14 +39,15 @@ meta <- as.data.frame(colData(se))
 
 zsc         <- readRDS(here("output/3.01_score_ctps_bulk/CTP_zscores.rds"))
 util        <- readRDS(here("output/3.01_score_ctps_bulk/CTP_util.rds"))
-null_params <- read.csv(here("output/3.01_score_ctps_bulk/CTP_null_params.csv"))
+null_ref    <- read.csv(here("output/3.01_score_ctps_bulk/CTP_null_params_by_dataset.csv"))
+topgenes    <- rC3TP::ctp_weights
 
 zsc  <- zsc[, meta$sampleID]
 util <- util[, meta$sampleID]
 rownames(util) <- sub("_util$", "", rownames(util))
 
 
-# Canonical CTP order ####
+#  CTP order ####
 ctp.order <- c("R1", "R2", "R3", "R4", "R5", "R6",
                "MP-Prolif", "MP-Ychr", "MP-Cilia", "MP-Trans", "MP-Unch",
                "TME-Endo", "TME-Tcell", "TME-Myelo", "TME-Stroma",
@@ -56,46 +55,76 @@ ctp.order <- c("R1", "R2", "R3", "R4", "R5", "R6",
 ctp.order <- intersect(ctp.order, rownames(zsc))
 
 
-# Panel A — CTPscore distribution overlay ####
-genewise_permutation <- function(m, reps = 10) {
-  do.call(cbind, replicate(reps, t(apply(m, 1, sample)), simplify = FALSE))
-}
-rand_mat     <- genewise_permutation(mat, reps = 10)
-rand_scores  <- ctp_score(rand_mat, weights = ctp_weights)
-
-mu  <- setNames(null_params$null_mean, null_params$ctp)[rownames(rand_scores)]
-sdv <- setNames(null_params$null_sd,   null_params$ctp)[rownames(rand_scores)]
-rand_zscores <- (rand_scores - mu) / sdv
+# Panel A — R1 and MP-Prolif CTPscore densities vs permuted null, by dataset ####
+panel_ctps <- c("R1", "MP-Prolif")
+ds_levels  <- c("IM151", "TCGA", "JR101")
 
 real_long <- as.data.frame(zsc) %>%
   rownames_to_column("CTP") %>%
   pivot_longer(-CTP, names_to = "sampleID", values_to = "Value") %>%
   left_join(meta, by = "sampleID")
 
-rand_long <- as.data.frame(rand_zscores) %>%
-  rownames_to_column("CTP") %>%
-  pivot_longer(-CTP, names_to = "sampleID", values_to = "Value") %>%
-  mutate(dataset = "Permuted")
+dens_long <- real_long %>%
+  filter(CTP %in% panel_ctps) %>%
+  mutate(CTP     = factor(CTP, levels = panel_ctps),
+         dataset = factor(dataset, levels = ds_levels))
 
-all_long <- bind_rows(real_long, rand_long) %>%
-  mutate(CTP     = factor(CTP, levels = ctp.order),
-         dataset = factor(dataset, levels = c("IM151", "TCGA", "JR101", "Permuted")))
+## Null z-scores: regenerate each dataset's permuted null as scored in 3.01 ##
+null_long <- lapply(ds_levels, function(ds) {
+  null_z <- ctp_null_zscores(mat[, meta$cohort == ds], topgenes, n_perm = 30, seed = 1)
 
-ds_cols <- c(IM151 = "red", TCGA = "darkgreen", JR101 = "blue", Permuted = "black")
+  # Must be the null behind the saved z-scores
+  null_par <- attr(null_z, "null_params")
+  ref      <- null_ref[null_ref$dataset == ds, ]
+  ref      <- ref[match(null_par$ctp, ref$ctp), ]
+  stopifnot(isTRUE(all.equal(null_par$null_mean, ref$null_mean)),
+            isTRUE(all.equal(null_par$null_sd,   ref$null_sd)))
 
-g_overlay <- ggplot(all_long, aes(x = Value, color = dataset, fill = dataset)) +
-  geom_density(alpha = 0.3, size = 0.2) +
-  facet_wrap(~CTP, scales = "free_x", ncol = 3) +
-  scale_color_manual(values = ds_cols) +
-  scale_fill_manual( values = ds_cols) +
-  labs(x = "CTPscore (z)", y = "Density",
-       color = "Dataset", fill = "Dataset") +
+  as.data.frame(t(null_z[panel_ctps, , drop = FALSE])) %>%
+    pivot_longer(everything(), names_to = "CTP", values_to = "Value") %>%
+    mutate(dataset = ds)
+}) %>%
+  bind_rows() %>%
+  mutate(CTP     = factor(CTP, levels = panel_ctps),
+         dataset = factor(dataset, levels = ds_levels))
+
+# Null generation used the RNG
+set.seed(123)
+
+print(dens_long %>% count(dataset, CTP, name = "n_observed") %>%
+        left_join(null_long %>% count(dataset, CTP, name = "n_null"),
+                  by = c("dataset", "CTP")))
+
+ds_cols <- c(IM151 = "red", TCGA = "darkgreen", JR101 = "blue")
+
+# Legend entries, in display order; the null is mapped as a constant label
+null_lab  <- "Gene-wise Permuted"
+hist_cols <- c(ds_cols[c("IM151", "JR101", "TCGA")], setNames("black", null_lab))
+
+# y is density, not count: the null has 30x as many values as the observed
+# data. Both layers share binwidth / boundary so bars line up.
+g_hist_ctp <- ggplot(dens_long, aes(x = Value, y = after_stat(density))) +
+  geom_histogram(data = null_long, aes(color = null_lab, fill = null_lab),
+                 binwidth = 0.5, boundary = 0, alpha = 0.25, linewidth = 0.2) +
+  geom_histogram(aes(color = dataset, fill = dataset), binwidth = 0.5, boundary = 0,
+                 alpha = 0.4, linewidth = 0.2) +
+  facet_grid(CTP ~ dataset) +
+  coord_cartesian(xlim = c(-15, 10)) +
+  scale_color_manual(values = hist_cols, breaks = names(hist_cols)) +
+  scale_fill_manual( values = hist_cols, breaks = names(hist_cols)) +
+  labs(x = "CTPscore (z)", y = "Density", color = "Dataset", fill = "Dataset") +
   theme_minimal(base_size = 8) +
-  theme(axis.text.x = element_text(angle = 45, hjust = 1),
-        panel.grid  = element_blank())
+  theme(axis.text       = element_text(size = 8, color = "black"),
+        axis.text.x     = element_text(angle = 45, hjust = 1),
+        strip.text      = element_text(size = 8),
+        legend.text     = element_text(size = 8),
+        panel.grid      = element_blank(),
+        legend.position = "bottom",
+        legend.key.size = unit(3, "mm"),
+        legend.margin   = margin(0, 0, 0, 0))
 
-ggsave(here(output.path, "CTP_distribution_overlay.pdf"),
-       plot = g_overlay, width = 4, height = 5, dpi = 300)
+ggsave(here(output.path, "CTP_distribution_R1_MPProlif_histograms.pdf"),
+       plot = g_hist_ctp, width = 5, height = 2.8, device = cairo_pdf, family = "Arial")
 
 
 # Panel B — combined CTP z-score + utilization heatmap ####
@@ -104,6 +133,7 @@ clust <- heatmap_cluster(zsc)
 ds_anno_cols <- c(IM151 = "red", JR101 = "blue", TCGA = "darkgreen")
 ha <- HeatmapAnnotation(Dataset = meta$dataset,
                         col = list(Dataset = ds_anno_cols),
+                        show_annotation_name = FALSE,
                         show_legend = FALSE)
 
 col_zsc  <- colorRamp2(c(-4, 0, 4), c("blue", "black", "yellow"))
@@ -125,14 +155,17 @@ h_zsc <- Heatmap(
 )
 
 frac_on   <- rowMeans(util, na.rm = TRUE)
+print(round(100 * sort(frac_on, decreasing = TRUE), 1))
+
 frac_anno <- rowAnnotation(
   "% CTP Util" = anno_barplot(
     frac_on, gp = gpar(fill = "red"), border = FALSE,
     width = unit(1.2, "cm"),
     axis_param = list(side = "bottom",
-                      at = c(0, 0.25, 0.5, 0.75, 1),
-                      labels = c("0", "0.25", "0.5", "0.75", "1"),
-                      gp = gpar(fontsize = 6)))
+                      at = c(0, 0.5, 1),
+                      labels = c("0", "0.5", "1"), labels_rot = 0,
+                      gp = gpar(fontsize = 8))),
+  annotation_name_gp = gpar(fontsize = 8)
 )
 
 h_util <- Heatmap(
@@ -172,11 +205,13 @@ ds.legend <- Legend(labels = c("IM151", "JR101", "TCGA"), title = "Dataset",
                     title_gp = gpar(fontsize = 8), labels_gp = gpar(fontsize = 8),
                     ncol = 1)
 
-pdf(here(output.path, "Combined_CTPUtil_Score.pdf"), width = 4, height = 3)
+cairo_pdf(here(output.path, "Combined_CTPUtil_Score.pdf"), width = 4, height = 3, family = "Arial")
 draw(combined,
      annotation_legend_list = list(ctp.legend, util.legend, ds.legend),
      annotation_legend_side = "bottom")
 dev.off()
+g.B <- grid.grabExpr(draw(combined, annotation_legend_list = list(ctp.legend, util.legend, ds.legend),
+                          annotation_legend_side = "bottom", padding = unit(c(2, 2, 2, 8), "mm")), width = 4.9, height = 3.4)
 
 
 # Panel C — per-sample utilization histogram ####
@@ -197,13 +232,14 @@ g_hist <- ggplot(sample_df, aes(x = n_ctps)) +
   scale_y_continuous(expand = expansion(mult = c(0, 0.1))) +
   theme_classic(base_size = 8) +
   labs(x = "N Utilized CTPs", y = "Samples") +
-  theme(axis.text   = element_text(color = "black"),
+  theme(axis.text   = element_text(size = 8, color = "black"),
         axis.title  = element_text(face = "bold"),
         plot.margin = margin(10, 10, 10, 10))
 
 ggsave(plot = g_hist, filename = "CTP_utilization_per_sample_histogram.pdf",
-       path = output.path, width = 2, height = 2)
+       path = output.path, width = 2, height = 2, device = cairo_pdf, family = "Arial")
 ggsave(plot = g_hist, filename = "CTP_utilization_per_sample_histogram.png",
        path = output.path, width = 2, height = 2, dpi = 600)
+saveRDS(list(A = ggplotGrob(g_hist_ctp), B = g.B, C = ggplotGrob(g_hist)), here(output.path, "FigS2_panels.rds"))
 
 sessionInfo()

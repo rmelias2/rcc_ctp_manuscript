@@ -15,14 +15,12 @@
 #' Outputs:
 #'   - Final_igraph.obj.rds  (tbl_graph)
 #'   - nodes_annotated.csv
-#'   - edges_annotated.csv
 
 library(here)
 library(tidyverse)
 library(Hmisc)
 library(igraph)
 library(tidygraph)
-library(ggraph)
 
 here::i_am("code/2.02_define_ctps_infomap_graph.R")
 output.path <- here("output/2.02_define_ctps_infomap_graph")
@@ -67,33 +65,8 @@ graph <- as_tbl_graph(edges, directed = FALSE) %>%
   ungroup()
 
 
-# Annotate edges with comm + node centralities ####
-df_nodes <- graph %>%
-  activate(nodes) %>%
-  mutate(centrality_degree      = centrality_degree(),
-         centrality_betweenness = centrality_betweenness(),
-         centrality_closeness   = centrality_closeness()) %>%
-  as_tibble() %>%
-  dplyr::select(name, comm_infomap,
-                centrality_degree, centrality_betweenness, centrality_closeness)
-
-edges <- edges %>%
-  left_join(df_nodes, by = c("pattern1" = "name")) %>%
-  rename(comm_infomap1 = comm_infomap,
-         centrality_degree1 = centrality_degree,
-         centrality_betweenness1 = centrality_betweenness,
-         centrality_closeness1 = centrality_closeness) %>%
-  left_join(df_nodes, by = c("pattern2" = "name")) %>%
-  rename(comm_infomap2 = comm_infomap,
-         centrality_degree2 = centrality_degree,
-         centrality_betweenness2 = centrality_betweenness,
-         centrality_closeness2 = centrality_closeness) %>%
-  filter(dataset1 != dataset2)
-
-
 # Save ####
 saveRDS(graph,    here(output.path, "Final_igraph.obj.rds"))
 write_csv(as_tibble(graph, what = "nodes"), here(output.path, "nodes_annotated.csv"))
-write_csv(edges,                            here(output.path, "edges_annotated.csv"))
 
 sessionInfo()

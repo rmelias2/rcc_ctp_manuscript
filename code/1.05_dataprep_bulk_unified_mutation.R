@@ -11,8 +11,10 @@
 #' Build a single Alt/Wt/NA gene × sample matrix across IMmotion151,
 #' TCGA-KIRC, and JAVELIN Renal 101 for a curated set of RCC genes of
 #' interest. CDKN2A in TCGA is called from gene-level copy number
-#' (deep deletion = Alt). MITF in TCGA is called from prior tRCC
-#' fusion annotation.
+#' (copy number <= 1 = Alt). TFE3/TFEB fusion (row TFE3_TFEB_fusion) is
+#' called from the tRCC study patient list in TCGA and from the clinical
+#' TFE3_OR_TFEB_FUSION call in IM151. JR101 mutation calls are 1 = altered,
+#' 0 = not altered. Validation cohorts are in 1.14.
 
 library(SummarizedExperiment)
 library(here)
@@ -26,7 +28,7 @@ if (!dir.exists(output.path)) dir.create(output.path, recursive = TRUE)
 
 # Genes of interest ####
 common_genes   <- c("VHL", "BAP1", "PBRM1", "KDM5C", "TSC1", "PTEN", "TP53", "NF2", "SETD2")
-imm_tcga_extra <- c("CDKN2A", "MITF")
+imm_tcga_extra <- c("CDKN2A", "TFE3_TFEB_fusion")
 final_genes    <- c(common_genes, imm_tcga_extra)
 
 
@@ -53,7 +55,7 @@ imm_genes   <- c(common_genes, "CDKN2A")
 mat_goi_imm <- mat_imm[intersect(imm_genes, rownames(mat_imm)), , drop = FALSE]
 mat_goi_imm[] <- ifelse(is.na(mat_goi_imm), "Wt", "Alt")
 
-## Fusion → MITF
+## TFE3/TFEB fusion
 fus      <- imm_clin$TFE3_OR_TFEB_FUSION
 mitf_imm <- ifelse(is.na(fus), NA_character_, ifelse(fus, "Alt", "Wt"))
 
@@ -65,7 +67,7 @@ final_imm <- matrix(
 cm <- match(imm_clin$dnaID, colnames(mat_goi_imm))
 for (i in seq_len(nrow(imm_clin))) {
   if (!is.na(cm[i])) final_imm[imm_genes, i] <- mat_goi_imm[, cm[i]]
-  final_imm["MITF", i] <- mitf_imm[i]
+  final_imm["TFE3_TFEB_fusion", i] <- mitf_imm[i]
 }
 final_imm <- final_imm[, colnames(final_imm) %in% colnames(imm151_se)]
 
@@ -119,13 +121,13 @@ for (j in seq_len(nrow(meta_tcga))) {
   }
 }
 
-## MITF — flagged for tRCC fusion samples
+## TFE3/TFEB fusion — tRCC patients
 tRCC_ids <- read_excel(here("data/TCGA/metadata_tRCC_study.xlsx")) %>%
   filter(Histology == "tRCC") %>%
   pull(`Patient ID`)
 
 for (j in seq_len(nrow(meta_tcga))) {
-  final_tcga["MITF", j] <- ifelse(meta_tcga$ptID[j] %in% tRCC_ids, "Alt", "Wt")
+  final_tcga["TFE3_TFEB_fusion", j] <- ifelse(meta_tcga$ptID[j] %in% tRCC_ids, "Alt", "Wt")
 }
 
 

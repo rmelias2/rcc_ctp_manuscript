@@ -24,7 +24,7 @@ library(cowplot)
 set.seed(123)
 
 here::i_am("code/figS1A_genewise_permutation.R")
-output.path <- here("output/figS1A_genewise_permutation")
+output.path <- here("output/figS1/figS1A_genewise_permutation")
 if (!dir.exists(output.path)) dir.create(output.path, recursive = TRUE)
 
 
@@ -52,10 +52,11 @@ df_gwp <- tibble(CD8A = sample(cd8a), TIGIT = sample(tigit))
 make_scatter_with_marginals <- function(df, title) {
   p <- ggplot(df, aes(CD8A, TIGIT)) +
     geom_point(size = 0.7, alpha = 0.6, color = "lightblue") +
-    stat_cor(r.digits = 2, p.digits = 2, method = "pearson", size = 2) +
+    stat_cor(r.digits = 2, p.digits = 2, method = "pearson", size = 8 / .pt, output.type = "text") +
     labs(title = title, x = "CD8A (log2 TPM)", y = "TIGIT (log2 TPM)") +
     theme_bw(base_size = 8) +
     theme(plot.title       = element_text(face = "bold", hjust = 0.5, size = 8),
+          axis.text        = element_text(size = 8, color = "black"),
           panel.grid.minor = element_blank())
   ggMarginal(p, type = "histogram", margins = "both",
              size = 4, bins = 30, fill = "lightblue", color = "black")
@@ -71,9 +72,10 @@ final_row <- plot_grid(p1, p3, p2, nrow = 1, labels = NULL,
 
 # Save ####
 ggsave(here(output.path, "cd8a_tigit_shuffles_row.pdf"),
-       plot = final_row, width = 4, height = 1.5, units = "in")
+       plot = final_row, width = 6.5, height = 2.2, units = "in", device = cairo_pdf, family = "Arial")
 ggsave(here(output.path, "cd8a_tigit_shuffles_row.png"),
        plot = final_row, width = 15, height = 5, units = "in",
        dpi = 600, bg = "white")
+saveRDS(final_row, here(output.path, "FigS1A_panel.rds"))
 
 sessionInfo()

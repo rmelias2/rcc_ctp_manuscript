@@ -13,8 +13,8 @@
 #' here + in the sourced helper):
 #'   1. Keep only multi-dataset communities (CTP == "yes" from 2.02: an
 #'      Infomap community spanning > 1 cohort).
-#'   2. Aggregate loadings per community via comm_agg_weights() — per-cohort
-#'      rank-weighting, averaged across cohorts, top 100 genes per community.
+#'   2. Aggregate loadings per community via comm_agg_weights() — mean of
+#'      1/(rank + 9) across member patterns, top 100 genes per community.
 #'   3. Drop communities 16 and 17: although technically multi-dataset, their
 #'      membership was heavily skewed toward a single cohort, so they were not
 #'      retained as programs. (Single-dataset communities are already removed
@@ -32,11 +32,10 @@
 library(here)
 library(tidyverse)
 
-source(here("code/functions/comm_agg_weights.R"))
-
 here::i_am("code/2.03_define_ctps_marker_genes.R")
 output.path <- here("output/2.03_define_ctps_marker_genes")
 if (!dir.exists(output.path)) dir.create(output.path, recursive = TRUE)
+source(here("code/functions/comm_agg_weights.R"))
 
 
 # Inputs ####
@@ -60,10 +59,7 @@ topGenes   <- agg$topGenes
 
 
 # Map community IDs → final CTP labels (explicit) ####
-# Fixed community -> label map. Communities 16 and 17 are intentionally
-# omitted (multi-dataset, but membership skewed toward a single cohort — see
-# header). Single-dataset communities were already removed by the
-# CTP == "yes" filter above.
+# Communities 16 and 17 are omitted (see header).
 ctp_rename <- c(
   CTP1  = "B-RenEpi",  CTP2  = "MP-Ychr",   CTP3  = "TME-Stroma",
   CTP4  = "R1",        CTP5  = "TME-Tcell", CTP6  = "MP-Prolif",
@@ -82,8 +78,9 @@ colnames(aggWeights) <- ctp_rename[keep_comm]
 topGenes    <- topGenes[keep_comm]
 names(topGenes) <- ctp_rename[keep_comm]
 
-# rename_map: names = final CTP label, values = community id (e.g. "CTP4")
-rename_map  <- setNames(names(ctp_rename), unname(ctp_rename))
+
+# Must match the weights distributed in rC3TP
+stopifnot(identical(topGenes, rC3TP::ctp_weights))
 
 
 # Save ####
@@ -93,6 +90,5 @@ aggWeights.df$gene  <- rownames(aggWeights)
 saveRDS(aggWeights.df, here(output.path, "ctp_aggweights.rds"))
 write_csv(aggWeights.df, here(output.path, "ctp_aggweights.csv"))
 saveRDS(topGenes,      here(output.path, "ctp_topGenes.rds"))
-saveRDS(rename_map,    here(output.path, "ctp_rename_map.rds"))
 
 sessionInfo()

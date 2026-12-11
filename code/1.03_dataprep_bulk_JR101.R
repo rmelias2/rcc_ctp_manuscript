@@ -16,7 +16,7 @@
 # - jav_ren_clin_data.csv — per-sample clinical / demographic / response
 #   annotations.
 # - JR_mutation_data.csv — gene-level mutation calls (HUGO × samples,
-#   1 = altered, NA = not detected / not tested).
+#   1 = altered, 0 = not altered).
 # Source: supplementary materials of Motzer et al., "Avelumab plus
 # axitinib versus sunitinib in advanced renal cell carcinoma:
 # biomarker analysis of the phase 3 JAVELIN Renal 101 trial,"
@@ -24,6 +24,8 @@
 #   https://pubmed.ncbi.nlm.nih.gov/32895571/
 # The expression / clinical / mutation tables above were extracted
 # from the supplementary files released with that publication.
+# Provenance only: analyses use the frozen unified SE (1.04); this SE is
+# rebuilt for the live-vs-frozen check in 1.04.
 ##########################
 
 library(SummarizedExperiment)
@@ -53,7 +55,7 @@ median(colSums(mat))
 dim(mat)
 
 
-# Convert IDs (SYMBOL → ENSEMBL) — verbatim from original 00.2 ####
+# Convert IDs (SYMBOL → ENSEMBL) ####
 ## 1:Many mappings: prefer the ENSEMBL ID found in the TCGA dataset.
 gene_ids <- tibble(SYMBOL = rownames(mat))
 df <- clusterProfiler::bitr(

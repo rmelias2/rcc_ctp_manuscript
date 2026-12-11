@@ -9,7 +9,7 @@
 #' ---
 #'
 #' Score every Visium spot on the 17 CTPs via
-#' `rC3TP::run_ctp(mode = "inclusive", alpha = 0.05, n_perm = 10, seed = 1)`.
+#' `rC3TP::run_ctp(mode = "inclusive", alpha = 0.05, n_perm = 10, seed = 123)`.
 #' Input: the Spatial assay's `data` layer (LogNormalize), joined across
 #' samples in 1.13. 
 #' Outputs persisted into the Seurat object's metadata:
